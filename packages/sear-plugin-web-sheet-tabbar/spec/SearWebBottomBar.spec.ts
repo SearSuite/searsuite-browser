@@ -136,7 +136,7 @@ describe('SearWebBottomBar', () => {
 
     expect(target.querySelector('.sear-sheet-bottom-bar')).not.toBeNull();
     expect(target.querySelector('.sear-sheet-bottom-bar__tab')?.textContent).toBe('Sheet1');
-    expect(target.querySelector('.sear-sheet-bottom-bar__status')?.textContent).toContain('Sum=5994');
+    expect(target.querySelector('.sear-sheet-bottom-bar__status')?.textContent).toBe('Sum: 5994\u2003Average: 2997\u2003Count: 2');
     expect(document.querySelector('style[data-sear-sheet-bottom-bar]')).not.toBeNull();
   });
 

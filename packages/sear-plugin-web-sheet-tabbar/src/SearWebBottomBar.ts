@@ -383,7 +383,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
 
   #getSelectionStatusText(): string {
     const editor = this.#options.workbook?.editor.sheets.getActiveEditor();
-    if (!editor) return this.#options.workbook ? '' : 'Sum=5994 Average=2997 Count=2';
+    if (!editor) return this.#options.workbook ? '' : formatSelectionStats(5994, 2997, 2);
     if (!editor.queries.has(GetSelection) || !editor.queries.has(ReadSheetCellDataQuery)) return '';
     const selection = editor.queries.run(GetSelection, undefined);
     const cells = editor.queries.run(ReadSheetCellDataQuery, undefined);
@@ -401,9 +401,13 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
         numericCount++;
       }
     });
-    if (numericCount === 0) return `Count=${count}`;
-    return `Sum=${sum} Average=${sum / numericCount} Count=${count}`;
+    const average = numericCount === 0 ? 0 : sum / numericCount;
+    return formatSelectionStats(sum, average, count);
   }
+}
+
+function formatSelectionStats(sum: number, average: number, count: number): string {
+  return [`Sum: ${sum}`, `Average: ${average}`, `Count: ${count}`].join('\u2003');
 }
 
 function nextSheetOrdinal(existingNames: readonly string[]): number {
