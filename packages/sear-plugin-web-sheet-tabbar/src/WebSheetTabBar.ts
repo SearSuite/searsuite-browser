@@ -22,6 +22,14 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
     if (event.key === 'Escape') this.#closeContextMenu();
   };
 
+  readonly #actions: HTMLElement | undefined;
+
+  /** Optional host controls displayed between Add Sheet and the sheet tabs. */
+  constructor(actions?: HTMLElement) {
+    super();
+    this.#actions = actions;
+  }
+
   public mount(target: HTMLElement, model: SheetTabBarModel): void {
     this.#container = target;
     this.#model = model;
@@ -170,7 +178,9 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
       tabs.appendChild(tab);
     });
 
-    root.append(sheets, add, tabs);
+    root.append(sheets, add);
+    if (this.#actions) root.appendChild(this.#actions);
+    root.appendChild(tabs);
     this.#container.appendChild(root);
     this.#root = root;
   }
