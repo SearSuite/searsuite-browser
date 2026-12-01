@@ -14,7 +14,7 @@ import { WorkbookError, WorkbookErrorCode } from '@searsuite/sear-domain-workboo
 import { CommandExecutionPhase } from '@searsuite/sear-foundation-common';
 import { GetSelection, SelectRangeCommand } from '@searsuite/sear-plugin-selection';
 import { IsCellEditingQuery } from '@searsuite/sear-plugin-cell-editor';
-import { ReadSheetZoomQuery, SetSheetZoomCommand, SheetZoomObservation } from '@searsuite/sear-render';
+import { ReadSheetFocusHighlightQuery, SetSheetFocusHighlightCommand, ReadSheetZoomQuery, SetSheetZoomCommand, SheetZoomObservation } from '@searsuite/sear-render';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
 import { SHEET_BOTTOM_BAR_CSS } from './SheetBottomBarCSS';
 import { SheetBottomBarAdapter } from './SheetBottomBarAdapter';
@@ -176,9 +176,15 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
     this.#unsubscribeSheetCommands?.();
     this.#unsubscribeSheetCommands = null;
     const editor = this.#options.workbook?.editor.sheets.getActiveEditor();
-    if (!editor || this.#options.statusText !== undefined) return;
+    if (!editor) return;
     this.#unsubscribeSheetCommands = editor.commands.subscribe((event) => {
       if (event.phase !== CommandExecutionPhase.Completed) return;
+      if (event.id === SetSheetFocusHighlightCommand.id) {
+        const button = this.#root?.querySelector('.sear-sheet-bottom-bar__grid');
+        button?.setAttribute('aria-pressed', String(editor.queries.run(ReadSheetFocusHighlightQuery, undefined)));
+        return;
+      }
+      if (this.#options.statusText !== undefined) return;
       const status = this.#root?.querySelector('.sear-sheet-bottom-bar__status');
       if (status) status.textContent = this.#getSelectionStatusText();
     });
@@ -311,6 +317,10 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
       statusText: this.#options.statusText ?? this.#getSelectionStatusText(),
       zoomText: zoomEnabled ? `${Math.round(scale * 100)}%` : this.#options.zoomText ?? '100%',
       zoomEnabled,
+      ...(editor?.queries.has(ReadSheetFocusHighlightQuery) && editor.commands.has(SetSheetFocusHighlightCommand) ? {
+        focusHighlightEnabled: editor.queries.run(ReadSheetFocusHighlightQuery, undefined),
+        onViewOptionsClick: () => editor.commands.run(SetSheetFocusHighlightCommand, !editor.queries.run(ReadSheetFocusHighlightQuery, undefined)),
+      } : {}),
       onZoomOutClick: () => this.#changeZoom(-0.1),
       onZoomInClick: () => this.#changeZoom(0.1),
     };

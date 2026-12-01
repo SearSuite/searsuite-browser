@@ -20,6 +20,7 @@ export interface SheetTabBarModel {
 export interface SheetStatusBarModel {
   readonly statusText: string;
   readonly zoomText: string;
+  readonly focusHighlightEnabled?: boolean;
   readonly onViewOptionsClick?: () => void;
   readonly zoomEnabled: boolean;
   readonly onZoomOutClick: () => void;

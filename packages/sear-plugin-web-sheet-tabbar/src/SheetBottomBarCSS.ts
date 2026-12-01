@@ -180,6 +180,11 @@ export const SHEET_BOTTOM_BAR_CSS = `
     color: #7182ac;
 }
 
+.sear-sheet-bottom-bar__grid[aria-pressed="true"] {
+    background: #e4e9f2;
+    color: #374968;
+}
+
 .sear-sheet-bottom-bar__divider {
     width: 1px;
     height: 20px;

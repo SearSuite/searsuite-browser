@@ -49,7 +49,9 @@ export class WebSheetStatusBar extends SheetStatusBarAdapter<HTMLElement> {
     const grid = document.createElement('button');
     grid.type = 'button';
     grid.className = 'sear-sheet-bottom-bar__grid';
-    grid.title = 'View Options';
+    grid.title = this.#model.focusHighlightEnabled === undefined ? 'View Options' : 'Highlight selected rows and columns';
+    grid.setAttribute('aria-label', grid.title);
+    if (this.#model.focusHighlightEnabled !== undefined) grid.setAttribute('aria-pressed', String(this.#model.focusHighlightEnabled));
     grid.innerHTML = gridIcon;
     grid.disabled = !this.#model.onViewOptionsClick;
     if (this.#model.onViewOptionsClick) grid.addEventListener('click', this.#model.onViewOptionsClick);
