@@ -73,6 +73,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./formula-bar-layout": {
+      "types": "./dist/formulaBarLayout.d.ts",
+      "default": "./dist/formulaBarLayout.js"
+    },
     "./package.json": "./package.json"
   },
   "repository": {

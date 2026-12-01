@@ -3,6 +3,9 @@ import {
   InsertDocTableCommand,
   RedoDocCommand,
   SetDocBoldCommand,
+  SetDocLineSpacingCommand,
+  SetDocParagraphSpacingAfterCommand,
+  SetDocTextColorCommand,
   SetDocItalicCommand,
   SetDocUnderlineCommand,
   SetDocStrikethroughCommand,
@@ -80,21 +83,11 @@ describe('SearWebDocToolbar', () => {
     toolbar.mount(target);
 
     expect(target.querySelector('[data-role="doc-toolbar"]')).not.toBeNull();
-    expect(target.querySelector('[data-testid="doc-italic"]')?.classList.contains('disabled')).toBe(true);
-    expect(target.querySelector('[data-testid="doc-underline"]')?.classList.contains('disabled')).toBe(true);
-    expect(target.querySelector('[data-testid="doc-strike"]')?.classList.contains('disabled')).toBe(true);
-    const fontFamily = target.querySelector<HTMLSelectElement>('[data-testid="doc-font-family"]');
-    expect(fontFamily).not.toBeNull();
-    expect(fontFamily?.disabled).toBe(true);
-    expect(target.querySelector<HTMLSelectElement>('[data-testid="doc-font-size"]')?.disabled).toBe(true);
-    target.querySelector<HTMLElement>('[data-testid="doc-more"]')?.click();
-    expect(document.querySelector('[data-testid="doc-more-panel"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="doc-more-insert-table"]')?.hasAttribute('disabled')).toBe(false);
-    expect(document.querySelector('[data-testid="doc-more-italic"]')?.hasAttribute('disabled')).toBe(true);
-    expect(document.querySelector('[data-testid="doc-more-underline"]')?.hasAttribute('disabled')).toBe(true);
+    expect(Array.from(target.querySelectorAll('[data-testid]'), control => control.getAttribute('data-testid')))
+      .toEqual(['doc-undo', 'doc-redo']);
 
-    target.querySelector<HTMLElement>('[data-testid="doc-insert"]')?.click();
-    expect(commands.run).toHaveBeenNthCalledWith(1, InsertDocTableCommand, { rows: 2, columns: 2 });
+    target.querySelector<HTMLElement>('[data-testid="doc-undo"]')?.click();
+    expect(commands.run).toHaveBeenCalledWith(UndoDocCommand, undefined);
 
     toolbar.destroy();
     expect(target.querySelector('[data-role="doc-toolbar"]')).toBeNull();
@@ -102,7 +95,7 @@ describe('SearWebDocToolbar', () => {
     expect(document.querySelector('[data-testid="doc-more-panel"]')).toBeNull();
   });
 
-  it('disables command controls when the feature is not registered', () => {
+  it('omits command controls when the feature is not registered', () => {
     const target = document.createElement('div');
     document.body.appendChild(target);
     const toolbar = new SearWebDocToolbar(createEditor(createCommands([])));
@@ -110,8 +103,32 @@ describe('SearWebDocToolbar', () => {
     toolbar.mount(target);
 
     for (const id of ['doc-menu', 'doc-insert', 'doc-undo', 'doc-redo']) {
-      expect(target.querySelector(`[data-testid="${id}"]`)?.classList.contains('disabled')).toBe(true);
+      expect(target.querySelector(`[data-testid="${id}"]`)).toBeNull();
     }
+  });
+
+  it('applies selected color, line spacing and paragraph spacing through editor commands', () => {
+    const commands = createCommands([SetDocTextColorCommand.id, SetDocLineSpacingCommand.id, SetDocParagraphSpacingAfterCommand.id]);
+    const target = document.createElement('div');
+    const toolbar = new SearWebDocToolbar(createEditor(commands, { color: { enabled: true, active: false, value: null } }));
+    toolbar.mount(target);
+    function choose(id: string, value: string) {
+      const control = target.querySelector<HTMLSelectElement>(`[data-testid="doc-${id}"]`)!;
+      expect(control.disabled).toBe(false);
+      control.value = value;
+      control.dispatchEvent(new Event('change'));
+    }
+    choose('font-color', '#245bbc');
+    choose('line-spacing', '1.5');
+    choose('spacing-after', '0');
+    choose('line-spacing', '');
+    expect(commands.run.mock.calls).toEqual([
+      [SetDocTextColorCommand, { color: '#245bbc' }],
+      [SetDocLineSpacingCommand, { lineSpacing: { mode: 'multiple', value: 1.5 } }],
+      [SetDocParagraphSpacingAfterCommand, { spacingAfter: 0 }],
+      [SetDocLineSpacingCommand, { lineSpacing: null }],
+    ]);
+    toolbar.destroy();
   });
 
   it('wires the font-family select to SetDocFontFamilyCommand', () => {
@@ -128,7 +145,7 @@ describe('SearWebDocToolbar', () => {
     binding.publish({ ...enabledInlineStyles(), fontFamily: { enabled: true, active: false, value: null } });
     expect(fontFamily?.disabled).toBe(false);
     expect(Array.from(fontFamily!.options).map((option) => option.textContent)).toEqual([
-      'Default',
+      'Font family',
       'Arial',
       'Calibri',
       'Courier New',
@@ -168,11 +185,11 @@ describe('SearWebDocToolbar', () => {
       fontFamily: { enabled: true, active: false, value: 'Noto Sans' },
     });
     expect(fontFamily?.value).toBe('Noto Sans');
-    expect(fontFamily?.querySelector('option[data-sear-observed-font-family]')?.textContent).toBe('Noto Sans');
+    expect(fontFamily?.querySelector('option[value="Noto Sans"]')?.textContent).toBe('Noto Sans');
 
     binding.publish({ ...enabledInlineStyles(), fontFamily: { enabled: true, active: false, value: null } });
     expect(fontFamily?.value).toBe('');
-    expect(fontFamily?.querySelector('option[data-sear-observed-font-family]')).toBeNull();
+    expect(fontFamily?.querySelector('option[value="Noto Sans"]')).toBeNull();
 
     toolbar.destroy();
   });
@@ -191,7 +208,7 @@ describe('SearWebDocToolbar', () => {
     binding.publish({ ...enabledInlineStyles(), fontSize: { enabled: true, active: false, value: null } });
     expect(fontSize?.disabled).toBe(false);
     expect(Array.from(fontSize!.options).map((option) => option.textContent)).toEqual([
-      'Default',
+      'Font size',
       '8',
       '9',
       '10',
@@ -278,8 +295,7 @@ describe('SearWebDocToolbar', () => {
     toolbar.mount(target);
     const bold = target.querySelector<HTMLButtonElement>('[data-testid="doc-bold"]');
     expect(bold?.disabled).toBe(true);
-    target.querySelector<HTMLElement>('[data-testid="doc-more"]')?.click();
-    const italic = document.querySelector<HTMLButtonElement>('[data-testid="doc-more-italic"]');
+    const italic = document.querySelector<HTMLButtonElement>('[data-testid="doc-italic"]');
     expect(italic?.disabled).toBe(true);
 
     binding.publish({
@@ -289,7 +305,7 @@ describe('SearWebDocToolbar', () => {
       strikethrough: { enabled: true, active: false, value: null },
     });
     expect(bold?.disabled).toBe(false);
-    expect(bold?.classList.contains('wd3-toolbar-item-active')).toBe(true);
+    expect(bold?.getAttribute('aria-pressed') === 'true').toBe(true);
     expect(italic?.disabled).toBe(false);
     italic?.click();
     expect(binding.editor.commands.run).toHaveBeenCalledWith(ToggleDocItalicCommand, void 0);

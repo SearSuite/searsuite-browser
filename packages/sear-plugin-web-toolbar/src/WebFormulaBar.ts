@@ -24,25 +24,7 @@ import { WebSheetAccessibleGrid } from './WebSheetAccessibleGrid';
 import { IFormulaRichResultProvider } from '@searsuite/sear-domain-formula-engine';
 import { focusWebSheetSurface } from './focusWebSheetSurface';
 
-const CSS = `
-.sear-formula-bar{display:flex;align-items:stretch;gap:0;min-height:37px;width:100%;border-top:1px solid #dce2e4;border-bottom:1px solid #cbd4d6;background:#fff;color:#263238;font:13px/1.4 system-ui,sans-serif}
-.sear-formula-bar *{box-sizing:border-box}
-.sear-formula-bar__name{flex:0 0 92px;min-width:0;padding:0 9px;border:0;border-right:1px solid #dce2e4;outline:none;color:#263238;background:#fff;font:inherit}
-.sear-formula-bar__name:focus{box-shadow:inset 0 0 0 2px #277c67}
-.sear-formula-bar__controls{display:flex;align-items:center;flex:0 0 auto;min-height:36px;padding:0 5px;gap:2px;border-right:1px solid #e4e9ea}
-.sear-formula-bar__button{display:grid;place-items:center;flex:0 0 26px;width:26px;height:26px;padding:0;border:0;border-radius:4px;background:transparent;color:#657276;font:16px/1 system-ui,sans-serif;cursor:pointer}
-.sear-formula-bar__button:hover{background:#edf3f1;color:#245f50}
-.sear-formula-bar__button:focus-visible{outline:2px solid #277c67;outline-offset:1px}
-.sear-formula-bar__button[data-role="confirm"]{color:#25745f}
-.sear-formula-bar__button[data-role="function"]{font-style:italic;font-family:Georgia,serif;font-weight:700}
-.sear-formula-bar__editor{display:flex;align-items:stretch;flex:1 1 auto;min-width:0}
-.sear-formula-bar__input{display:block;flex:1 1 auto;width:100%;height:35px;min-height:35px;min-width:0;resize:none;padding:8px 10px 6px;border:0;outline:none;background:transparent;color:#202d30;font:13px/20px system-ui,sans-serif;overflow:auto;white-space:pre-wrap}
-.sear-formula-bar__input:focus{box-shadow:inset 0 -2px #277c67}
-.sear-formula-bar[data-expanded="true"] .sear-formula-bar__input{height:105px;min-height:105px}
-.sear-formula-bar__expand{align-self:flex-start;margin:5px 5px 0 0;font-size:14px}
-.sear-formula-bar[data-editing="false"] [data-role="cancel"],.sear-formula-bar[data-editing="false"] [data-role="confirm"]{display:none}
-@media(max-width:520px){.sear-formula-bar__name{flex-basis:72px}.sear-formula-bar__controls{padding:0 2px}.sear-formula-bar__input{padding-left:7px}}
-`;
+import { formulaBarMarkup, formulaBarStyles } from './formulaBarLayout';
 
 function cellLabel(row: number, column: number): string {
   return `${columnIndexToLabel(column)}${row + 1}`;
@@ -130,39 +112,18 @@ export class WebFormulaBar extends SearFormulaBar {
     if (!(target instanceof HTMLElement)) return;
     const style = document.createElement('style');
     style.setAttribute('data-sear-formula-bar', '');
-    style.textContent = CSS;
+    style.textContent = formulaBarStyles;
     document.head.appendChild(style);
     this.#style = style;
 
-    const root = document.createElement('div');
-    root.className = 'sear-formula-bar';
-    root.dataset['expanded'] = 'false';
-    root.dataset['editing'] = 'false';
-    const name = document.createElement('input');
-    name.className = 'sear-formula-bar__name';
-    name.type = 'text';
-    name.setAttribute('aria-label', 'Name box');
-    name.title = 'Name box';
-    root.appendChild(name);
-    const controls = document.createElement('div');
-    controls.className = 'sear-formula-bar__controls';
-    const cancel = this.#button('×', 'Cancel edit', 'cancel');
-    const confirm = this.#button('✓', 'Confirm input', 'confirm');
-    const functionButton = this.#button('fx', 'Insert formula', 'function');
-    controls.append(cancel, confirm, functionButton);
-    root.appendChild(controls);
-    const editor = document.createElement('div');
-    editor.className = 'sear-formula-bar__editor';
-    const input = document.createElement('textarea');
-    input.className = 'sear-formula-bar__input';
-    input.setAttribute('aria-label', 'Formula bar');
-    input.setAttribute('rows', '1');
-    input.spellcheck = false;
-    const expand = this.#button('⌄', 'Expand formula bar', 'expand');
-    expand.classList.add('sear-formula-bar__expand');
-    editor.append(input, expand);
-    root.appendChild(editor);
-    target.replaceChildren(root);
+    target.innerHTML = formulaBarMarkup;
+    const root = target.firstElementChild as HTMLDivElement;
+    const name = root.querySelector('input')!;
+    const input = root.querySelector('textarea')!;
+    const cancel = root.querySelector<HTMLButtonElement>('[data-role="cancel"]')!;
+    const confirm = root.querySelector<HTMLButtonElement>('[data-role="confirm"]')!;
+    const functionButton = root.querySelector<HTMLButtonElement>('[data-role="function"]')!;
+    const expand = root.querySelector<HTMLButtonElement>('[data-role="expand"]')!;
     this.#root = root;
     this.#nameInput = name;
     this.#textInput = input;
@@ -240,17 +201,6 @@ export class WebFormulaBar extends SearFormulaBar {
       const point: [number, number] = [cell[0], cell[1]];
       this.#commands.run(EnsureSelectionVisibleCommand, { anchor: point, focus: point });
     });
-  }
-
-  #button(label: string, title: string, role: string): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'sear-formula-bar__button';
-    button.dataset['role'] = role;
-    button.title = title;
-    button.setAttribute('aria-label', title);
-    button.textContent = label;
-    return button;
   }
 
   #render(state: SheetFormulaBarState): void {
