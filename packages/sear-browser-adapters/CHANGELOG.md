@@ -1,5 +1,10 @@
 # @searsuite/sear-browser-adapters
 
+## 0.0.4 — 2026-12-03
+
+- Support cached canvas overlay redraws and browser editing improvements.
+
+
 ## 0.0.3
 
 ### Patch Changes

@@ -2,6 +2,11 @@
 
 Changes intended for users of this repository are recorded here. See [Versioning and compatibility](VERSIONING.md) for the release policy.
 
+## 0.0.4 — 2026-12-03
+
+- Update Canvas overlay rendering and selection statistics in the Sheet status bar.
+- Add custom sheet-tab actions and server-renderable toolbar layouts.
+
 ## 0.0.2 — 2026-11-27
 
 - Update all four browser packages for the independent Sheet and Workbook kernels.
