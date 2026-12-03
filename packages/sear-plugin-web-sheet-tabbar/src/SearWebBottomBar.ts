@@ -8,7 +8,7 @@ import {
   MoveWorkbookSheetCommand,
   RenameWorkbookSheetCommand,
 } from '@searsuite/sear-assembly-workbook-kernel';
-import { WorkbookDocumentStateObservation } from '@searsuite/sear-assembly-workbook-kernel';
+import { WorkbookSheetListObservation } from '@searsuite/sear-assembly-workbook-kernel';
 import { type SheetDocumentState } from '@searsuite/sear-assembly-sheet-state';
 import { WorkbookError, WorkbookErrorCode } from '@searsuite/sear-domain-workbook';
 import { CommandExecutionPhase } from '@searsuite/sear-foundation-common';
@@ -23,6 +23,8 @@ import type { SheetStatusBarModel, SheetTabBarModel } from './SheetBottomBarMode
 import { SheetTabBarAdapter } from './SheetTabBarAdapter';
 import { WebSheetStatusBar } from './WebSheetStatusBar';
 import { WebSheetTabBar } from './WebSheetTabBar';
+
+const SELECTION_STATUS_DELAY_MS = 80;
 
 /** Input passed when the bottom bar needs a new sheet payload. */
 export interface SearWebBottomBarCreateSheetStateInput {
@@ -75,6 +77,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
   #unsubscribeActiveSheet: (() => void) | null = null;
   #unsubscribeZoom: (() => void) | null = null;
   #unsubscribeSheetCommands: (() => void) | null = null;
+  #selectionStatusTimeout: number | null = null;
   #keyTarget: Window | null = null;
   readonly #boundHandleKeyDown = this.#handleKeyDown.bind(this);
 
@@ -125,6 +128,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
 
   #render(): void {
     if (!this.#container) return;
+    this.#cancelSelectionStatusUpdate();
     const focusedSheetId = this.#getFocusedSheetId();
     this.#tabBar.destroy();
     this.#statusBar.destroy();
@@ -160,7 +164,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
     this.#unbindWorkbookObservations();
     const workbook = this.#options.workbook?.editor;
     if (!workbook) return;
-    this.#unsubscribeWorkbookState = workbook.observations.subscribe(WorkbookDocumentStateObservation, () =>
+    this.#unsubscribeWorkbookState = workbook.observations.subscribe(WorkbookSheetListObservation, () =>
       this.#render()
     );
     this.#unsubscribeActiveSheet = workbook.observations.subscribe(WorkbookActiveSheetEditorObservation, () => {
@@ -184,10 +188,22 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
         button?.setAttribute('aria-pressed', String(editor.queries.run(ReadSheetFocusHighlightQuery, undefined)));
         return;
       }
-      if (this.#options.statusText !== undefined) return;
-      const status = this.#root?.querySelector('.sear-sheet-bottom-bar__status');
-      if (status) status.textContent = this.#getSelectionStatusText();
+      if (this.#options.statusText !== undefined || !event.result?.pipeline.steps.some(
+        (step) => step.transaction?.operations.length,
+      )) return;
+      this.#cancelSelectionStatusUpdate();
+      this.#selectionStatusTimeout = this.#platform.setTimeout(() => {
+        this.#selectionStatusTimeout = null;
+        const status = this.#root?.querySelector('.sear-sheet-bottom-bar__status');
+        if (status) status.textContent = this.#getSelectionStatusText();
+      }, SELECTION_STATUS_DELAY_MS);
     });
+  }
+
+  #cancelSelectionStatusUpdate(): void {
+    if (this.#selectionStatusTimeout === null) return;
+    this.#platform.clearTimeout(this.#selectionStatusTimeout);
+    this.#selectionStatusTimeout = null;
   }
 
   #bindZoomObservation(): void {
@@ -202,6 +218,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
   }
 
   #unbindWorkbookObservations(): void {
+    this.#cancelSelectionStatusUpdate();
     this.#unsubscribeSheetCommands?.();
     this.#unsubscribeSheetCommands = null;
     this.#unsubscribeZoom?.();
@@ -249,7 +266,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
     if (!direction) return;
     event.preventDefault();
     event.stopPropagation();
-    const sheets = workbook.document.getState().sheets.filter((sheet) => sheet.hidden !== true);
+    const sheets = workbook.observations.getSnapshot(WorkbookSheetListObservation).filter((sheet) => sheet.hidden !== true);
     const index = sheets.findIndex((sheet) => sheet.id === workbook.sheets.getActiveId());
     if (index < 0) return;
     const next = sheets[index + direction];
@@ -270,9 +287,9 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
     }
 
     const workbook = binding.editor;
-    const state = workbook.document.getState();
+    const sheets = workbook.observations.getSnapshot(WorkbookSheetListObservation);
     return {
-      sheets: state.sheets
+      sheets: sheets
         .filter((sheet) => sheet.hidden !== true)
         .map((sheet) => ({
           id: sheet.id,
@@ -284,7 +301,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
       onActivateSheetClick: (sheetId) => this.#activateWorkbookSheet(workbook, sheetId),
       onRenameSheet: (sheetId, name) => {
         const trimmed = name.trim();
-        if (state.sheets.find((sheet) => sheet.id === sheetId)?.name === trimmed) return null;
+        if (sheets.find((sheet) => sheet.id === sheetId)?.name === trimmed) return null;
         try {
           workbook.commands.run(RenameWorkbookSheetCommand, { sheetId, name });
         } catch (error) {
@@ -300,8 +317,8 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
       },
       onDeleteSheet: (sheetId) => workbook.commands.run(RemoveWorkbookSheetCommand, { sheetId }),
       onMoveSheet: (sheetId, targetSheetId, before) => {
-        const fromIndex = state.sheets.findIndex((sheet) => sheet.id === sheetId);
-        const targetIndex = state.sheets.findIndex((sheet) => sheet.id === targetSheetId);
+        const fromIndex = sheets.findIndex((sheet) => sheet.id === sheetId);
+        const targetIndex = sheets.findIndex((sheet) => sheet.id === targetSheetId);
         if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
         const toIndex = fromIndex < targetIndex ? targetIndex - (before ? 1 : 0) : targetIndex + (before ? 0 : 1);
         if (toIndex !== fromIndex) workbook.commands.run(MoveWorkbookSheetCommand, { sheetId, toIndex });
@@ -338,11 +355,11 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
       return;
     }
     const workbook = binding.editor;
-    const state = workbook.document.getState();
-    const ordinal = nextSheetOrdinal(state.sheets.map((sheet) => sheet.name));
+    const sheets = workbook.observations.getSnapshot(WorkbookSheetListObservation);
+    const ordinal = nextSheetOrdinal(sheets.map((sheet) => sheet.name));
     const sheet = {
       id: nextSheetId(
-        state.sheets.map((candidate) => candidate.id),
+        sheets.map((candidate) => candidate.id),
         ordinal
       ),
       name: `Sheet${ordinal}`,
@@ -352,7 +369,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
       sheetState: binding.createSheetState({
         sheetId: sheet.id,
         name: sheet.name,
-        index: state.sheets.length,
+        index: sheets.length,
       }),
     });
     const sheetEditor = workbook.sheets.getActiveEditor();
@@ -397,9 +414,15 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
     if (!editor.queries.has(GetSelection) || !editor.queries.has(ReadSheetCellDataQuery)) return '';
     const selection = editor.queries.run(GetSelection, undefined);
     const cells = editor.queries.run(ReadSheetCellDataQuery, undefined);
-    if (!selection || !cells.forEachStoredInRange) return '';
+    if (!selection) return '';
     const [startRow, startColumn] = selection.start;
     const [endRow, endColumn] = selection.end;
+    if (cells.summarizeRange) {
+      const { sum, numericCount, nonEmptyCount } = cells.summarizeRange(startRow, startColumn, endRow, endColumn);
+      return formatSelectionStats(sum, numericCount === 0 ? 0 : sum / numericCount, nonEmptyCount);
+    }
+    // Earlier cell readers expose only sparse iteration.
+    if (!cells.forEachStoredInRange) return '';
     let sum = 0;
     let numericCount = 0;
     let count = 0;

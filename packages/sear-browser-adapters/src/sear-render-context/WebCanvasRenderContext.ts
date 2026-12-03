@@ -28,6 +28,11 @@ export class WebCanvasRenderContext extends RenderContext {
   /** DI token for resolving the visible canvas render context. */
   public static readonly symbol: symbol = Symbol.for('WebCanvasRenderContext');
 
+  /** Canvas2D preserves a clip across the sticky and overlay drawing passes. */
+  public override supportsCachedOverlayRedraw(): boolean {
+    return true;
+  }
+
   /** Native Canvas2D context that receives drawing commands. */
   #context: CanvasRenderingContext2D;
   /** Raster pixels represented by one host-view unit. */
