@@ -1,0 +1,142 @@
+import { createWebDocClipboardHtmlCodec } from "../../src";
+import { DocClipboardCodecRegistry } from '@searsuite/sear-assembly-doc';
+const context = { defaultBlockType: "paragraph", defaultTextType: "text" };
+const text = (html: string) =>
+  createWebDocClipboardHtmlCodec()
+    .decode(html, context)
+    ?.blocks.map((block) =>
+      block.content?.map((node) => ("text" in node ? node.text : "")).join("")
+    );
+
+it('DOC-059 falls back to TSV for unsupported HTML tables without concatenating cells', () => {
+  const codec = createWebDocClipboardHtmlCodec();
+  const registry = new DocClipboardCodecRegistry();
+  registry.register(codec);
+  const html = '<table><tbody><tr><td>A</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></tbody></table>';
+  const fragment = registry.decode({ formats: { 'text/html': html, 'text/plain': 'A\tB\nC\tD' } }, context, () => true)!;
+  expect(fragment.blocks.map(block => block.content?.map(node => node.text ?? '').join(''))).toEqual(['A\tB', 'C\tD']);
+  expect(registry.decode({ formats: { 'text/html': html } }, context, () => true)).toBeNull();
+});
+
+it.each([
+  ['<p>ONE\n    TWO</p>', 'ONE TWO'],
+  ['<p>  ONE <b> \n TWO </b> </p>', 'ONE TWO'],
+  ['<span>ONE</span> \n <span>TWO</span>', 'ONE TWO'],
+  ['<p>ONE&nbsp;&nbsp;TWO</p>', 'ONE\u00a0\u00a0TWO'],
+  ['<pre> ONE\n    TWO </pre>', ' ONE\n    TWO '],
+  ['<p style="white-space:pre-wrap"> ONE  TWO </p>', ' ONE  TWO '],
+])('DOC-057 respects HTML whitespace semantics in %s', (html, expected) => {
+  expect(text(html)).toEqual([expected]);
+});
+
+it('DOC-057 standard HTML export preserves deliberate Doc spaces and tabs on reimport', () => {
+  const codec = createWebDocClipboardHtmlCodec();
+  const original = ' ONE  \t TWO ';
+  const html = codec.encode({ blocks: [{ type: 'paragraph', content: [{ type: 'text', text: original }] }] }, context)!;
+  expect(text(html)).toEqual([original]);
+});
+
+it.each([
+  ['150%', 'multiple', 1.5],
+  ['125%', 'multiple', 1.25],
+  ['1.5', 'multiple', 1.5],
+  ['24px', 'exact', 24],
+  ['18pt', 'exact', 24],
+])('DOC-054 decodes CSS line-height %s with its proper unit', (height, mode, value) => {
+  const fragment = createWebDocClipboardHtmlCodec().decode(`<p style="line-height:${height}">A<br>B</p>`, context)!;
+  expect(fragment.blocks[0].attrs?.["lineSpacing"]).toEqual({ mode, value });
+});
+
+it.each([
+  ['multiple', 2, '2'],
+  ['exact', 24, '24px'],
+])('DOC-055 preserves %s paragraph spacing through standard HTML export and import', (mode, value, css) => {
+  const codec = createWebDocClipboardHtmlCodec();
+  const html = codec.encode({ blocks: [{
+    type: 'paragraph', attrs: { lineSpacing: { mode, value }, spacingAfter: 24 },
+    content: [{ type: 'text', text: 'ABC' }],
+  }] }, context)!;
+  const container = document.createElement('div');
+  container.innerHTML = html;
+  expect(container.querySelector('p')!.style.lineHeight).toBe(css);
+  expect(codec.decode(html, context)?.blocks[0].attrs).toMatchObject({
+    lineSpacing: { mode, value }, spacingAfter: 24,
+  });
+});
+
+it("DOC-016 round-trips inline breaks inside one paragraph using the host registered node type", () => {
+  const codec = createWebDocClipboardHtmlCodec();
+  const withBreak = { ...context, inlineBreakType: "customBreak" };
+  const fragment = codec.decode("<p>A<br><br>B<br></p>", withBreak)!;
+  expect(fragment.blocks).toHaveLength(1);
+  expect(
+    fragment.blocks[0].content?.filter((node) => node.type === "customBreak")
+  ).toHaveLength(3);
+  expect(
+    fragment.blocks[0].content?.map((node) => node.text ?? "").join("")
+  ).toBe("A\n\nB\n");
+  const html = codec.encode(fragment, withBreak)!;
+  expect(html.match(/<br>/g)).toHaveLength(3);
+  expect(codec.decode(html, withBreak)?.blocks).toHaveLength(1);
+});
+
+it("DOC-028 decodes bold and italic as independent portable styles", () => {
+  const fragment = createWebDocClipboardHtmlCodec().decode(
+    "<p><strong>Bold</strong> <em>Italic</em></p>",
+    context
+  )!;
+  expect(fragment.blocks).toHaveLength(1);
+  expect(fragment.blocks[0].content).toEqual([
+    expect.objectContaining({
+      text: "Bold",
+      attrs: { textStyle: { bold: true } },
+    }),
+    expect.objectContaining({ text: " ", attrs: {} }),
+    expect.objectContaining({
+      text: "Italic",
+      attrs: { textStyle: { italic: true } },
+    }),
+  ]);
+});
+it("preserves empty paragraphs without adding blocks for structural wrappers", () => {
+  expect(text("<div><p>A</p><p></p><p>B</p></div>")).toEqual(["A", "", "B"]);
+});
+it("ignores executable markup and decodes text entities as data", () => {
+  expect(
+    text(
+      "<p>&lt;safe&gt;<script>window.bad=true</script><style>p{color:red}</style></p>"
+    )
+  ).toEqual(["<safe>"]);
+});
+it("escapes copied text and round-trips supported inline styling", () => {
+  const codec = createWebDocClipboardHtmlCodec();
+  const html = codec.encode(
+    {
+      blocks: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "<b>&",
+              attrs: {
+                textStyle: {
+                  bold: true,
+                  italic: true,
+                  fontSize: 36,
+                  color: "red",
+                },
+              },
+            },
+          ],
+        },
+      ],
+    },
+    context
+  )!;
+  expect(html).toContain("&lt;b&gt;&amp;");
+  expect(codec.decode(html, context)?.blocks[0].content?.[0]).toMatchObject({
+    text: "<b>&",
+    attrs: { textStyle: { bold: true, italic: true, fontSize: 36 } },
+  });
+});

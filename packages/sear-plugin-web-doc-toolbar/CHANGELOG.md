@@ -1,0 +1,12 @@
+# @searsuite/sear-plugin-web-doc-toolbar
+
+## 0.0.4 — 2026-12-03
+
+- Update document toolbar controls and layout.
+
+
+## 0.0.3
+
+### Patch Changes
+
+- Consume the independent Sheet and Doc kernel contracts and updated presentation assembly.
