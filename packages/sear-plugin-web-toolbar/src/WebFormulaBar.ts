@@ -1,0 +1,420 @@
+import { SearFormulaBar } from '@searsuite/sear-assembly-plugin';
+import { SearCoreSheet } from '@searsuite/sear-assembly-core';
+import { SheetI18nStateObservation } from '@searsuite/sear-plugin-i18n';
+import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
+import { Inject, Injectable } from '@searsuite/sear-foundation-di';
+import { Platform } from '@searsuite/sear-foundation-platform';
+import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
+import { columnIndexToLabel, columnLabelToIndex } from '@searsuite/sear-foundation-utils';
+import {
+  CancelCellEditCommand,
+  CommitCellEditCommand,
+  CycleFormulaReferenceCommand,
+  FormulaInputAssistObservation,
+  HandleFormulaBarKeyCommand,
+  SetFormulaBarDraftCommand,
+  SheetFormulaBarObservation,
+  StartFormulaBarEditCommand,
+  type SheetFormulaBarState,
+} from '@searsuite/sear-plugin-cell-editor';
+import { EnsureSelectionVisibleCommand, SelectRangeCommand } from '@searsuite/sear-plugin-selection';
+import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
+import { TextInput } from '@searsuite/sear-render-input';
+import { WebControlEventScope } from './WebControlEventScope';
+import { WebSheetAccessibleGrid } from './WebSheetAccessibleGrid';
+import { IFormulaRichResultProvider } from '@searsuite/sear-domain-formula-engine';
+import { focusWebSheetSurface } from './focusWebSheetSurface';
+
+import { formulaBarMarkup, formulaBarStyles } from './formulaBarLayout';
+
+function cellLabel(row: number, column: number): string {
+  return `${columnIndexToLabel(column)}${row + 1}`;
+}
+
+function rangeLabel(state: SheetFormulaBarState): string {
+  if (!state.cell) return '';
+  const range = state.range;
+  if (!range || range.start.every((value, index) => value === range.end[index]))
+    return cellLabel(state.cell[0], state.cell[1]);
+  return `${cellLabel(range.start[0], range.start[1])}:${cellLabel(range.end[0], range.end[1])}`;
+}
+
+export function parseAddress(
+  text: string,
+  shape: readonly number[]
+): { anchor: [number, number]; focus: [number, number] } | null {
+  const address = text.trim();
+  const columns = /^([A-Z]+):([A-Z]+)$/i.exec(address);
+  if (columns) {
+    return { anchor: [0, columnLabelToIndex(columns[1])], focus: [shape[0] - 1, columnLabelToIndex(columns[2])] };
+  }
+  const rows = /^([1-9]\d*):([1-9]\d*)$/.exec(address);
+  if (rows) {
+    return { anchor: [Number(rows[1]) - 1, 0], focus: [Number(rows[2]) - 1, shape[1] - 1] };
+  }
+  const match = /^\$?([A-Z]+)\$?([1-9]\d*)(?::\$?([A-Z]+)\$?([1-9]\d*))?$/i.exec(address);
+  if (!match) return null;
+  const anchor: [number, number] = [Number(match[2]) - 1, columnLabelToIndex(match[1])];
+  const focus: [number, number] = [Number(match[4] ?? match[2]) - 1, columnLabelToIndex(match[3] ?? match[1])];
+  if (![...anchor, ...focus].every(Number.isSafeInteger)) return null;
+  return { anchor, focus };
+}
+
+/** Web formula input surface backed by the Sheet editor's own edit session. */
+@Injectable()
+export class WebFormulaBar extends SearFormulaBar {
+  readonly #platform: Platform;
+  readonly #commands: SheetCommandBus;
+  readonly #queries: SheetQueryRegistry;
+  readonly #observations: ObservationRegistry;
+  readonly #core: SearCoreSheet;
+  readonly #sheetTextInput: TextInput;
+  readonly #richResults: IFormulaRichResultProvider | undefined;
+
+  public static readonly symbol = Symbol.for('WebFormulaBar');
+
+  readonly #events: WebControlEventScope;
+  #root: HTMLElement | null = null;
+  #style: HTMLStyleElement | null = null;
+  #nameInput: HTMLInputElement | null = null;
+  #textInput: HTMLTextAreaElement | null = null;
+  #disposeObservation: (() => void) | null = null;
+  #disposeLocale: (() => void) | undefined;
+  #chinese = false;
+  #disposeSurfaceResize: (() => void) | null = null;
+  #ensureVisibleFrame: number | null = null;
+  #state: SheetFormulaBarState | null = null;
+  #composing = false;
+  #expanded = false;
+  #writing = false;
+  #barOwnsFocus = false;
+  #accessibleGrid: WebSheetAccessibleGrid | null = null;
+
+  public constructor(
+    @Inject(Platform.symbol) platform: Platform,
+    @Inject(SheetCommandBus.symbol) commands: SheetCommandBus,
+    @Inject(SheetQueryRegistry.symbol) queries: SheetQueryRegistry,
+    @Inject(ObservationRegistry.symbol) observations: ObservationRegistry,
+    @Inject(SearCoreSheet.symbol) core: SearCoreSheet,
+    @Inject(TextInput.symbol) sheetTextInput: TextInput,
+    @Inject(IFormulaRichResultProvider.symbol) richResults?: IFormulaRichResultProvider
+  ) {
+    super();
+    this.#platform = platform;
+    this.#commands = commands;
+    this.#queries = queries;
+    this.#observations = observations;
+    this.#core = core;
+    this.#sheetTextInput = sheetTextInput;
+    this.#richResults = richResults;
+    this.#events = new WebControlEventScope(platform);
+  }
+
+  public mount(target: unknown): void {
+    this.destroy();
+    if (!(target instanceof HTMLElement)) return;
+    const style = document.createElement('style');
+    style.setAttribute('data-sear-formula-bar', '');
+    style.textContent = formulaBarStyles;
+    document.head.appendChild(style);
+    this.#style = style;
+
+    target.innerHTML = formulaBarMarkup;
+    const root = target.firstElementChild as HTMLDivElement;
+    const name = root.querySelector('input')!;
+    const input = root.querySelector('textarea')!;
+    const cancel = root.querySelector<HTMLButtonElement>('[data-role="cancel"]')!;
+    const confirm = root.querySelector<HTMLButtonElement>('[data-role="confirm"]')!;
+    const functionButton = root.querySelector<HTMLButtonElement>('[data-role="function"]')!;
+    const expand = root.querySelector<HTMLButtonElement>('[data-role="expand"]')!;
+    this.#root = root;
+    this.#nameInput = name;
+    this.#textInput = input;
+
+    function label(element: HTMLElement, text: string): void {
+      element.title = text;
+      element.setAttribute('aria-label', text);
+    }
+    const updateExpandLabel = () => {
+      expand.setAttribute('aria-expanded', String(this.#expanded));
+      if (this.#expanded) label(expand, this.#chinese ? '收起公式栏' : 'Collapse formula bar');
+      else label(expand, this.#chinese ? '展开公式栏' : 'Expand formula bar');
+    };
+    updateExpandLabel();
+    if (this.#observations.has(SheetI18nStateObservation)) {
+      this.#disposeLocale = this.#observations.subscribe(SheetI18nStateObservation, ({ locale }) => {
+        this.#chinese = locale.toLowerCase().startsWith('zh');
+        label(name, this.#chinese ? '名称框' : 'Name box');
+        label(cancel, this.#chinese ? '取消编辑' : 'Cancel edit');
+        label(confirm, this.#chinese ? '确认输入' : 'Confirm input');
+        label(functionButton, this.#chinese ? '插入公式' : 'Insert formula');
+        input.setAttribute('aria-label', this.#chinese ? '公式栏' : 'Formula bar');
+        input.placeholder = this.#chinese ? '输入值或公式' : 'Enter a value or formula';
+        updateExpandLabel();
+        if (this.#state) this.#renderAccessibleGrid(this.#state);
+      });
+    }
+
+    this.#events.listen(name, 'keydown', (event) => this.#onNameKeyDown(event));
+    this.#events.listen(name, 'blur', () => this.#restoreName());
+    this.#events.listen(input, 'focus', () => this.#startEdit());
+    this.#events.listen(input, 'input', () => this.#writeDraft());
+    this.#events.listen(input, 'select', () => this.#writeSelection());
+    this.#events.listen(input, 'compositionstart', () => {
+      this.#composing = true;
+    });
+    this.#events.listen(input, 'compositionend', () => {
+      this.#composing = false;
+      this.#writeDraft();
+    });
+    this.#events.listen(input, 'keydown', (event) => this.#onInputKeyDown(event));
+    this.#events.listen(cancel, 'click', () => this.#finish(false));
+    this.#events.listen(confirm, 'click', () => this.#finish(true));
+    this.#events.listen(functionButton, 'click', () => this.#insertFormulaPrefix());
+    this.#events.listen(expand, 'click', () => {
+      this.#expanded = !this.#expanded;
+      if (!this.#expanded && this.#ensureVisibleFrame !== null) {
+        this.#platform.cancelAnimationFrame(this.#ensureVisibleFrame);
+        this.#ensureVisibleFrame = null;
+      }
+      root.dataset['expanded'] = String(this.#expanded);
+      updateExpandLabel();
+      input.focus({ preventScroll: true });
+    });
+    const surface = this.#core.renderEngine.renderContext.getRoot();
+    if (surface instanceof Element) {
+      this.#disposeSurfaceResize = this.#platform.observeResize(surface, () => this.#scheduleActiveCellVisibility());
+      this.#accessibleGrid = new WebSheetAccessibleGrid(this.#platform.createId('sear-grid'));
+      this.#accessibleGrid.mount(surface);
+      this.#events.listen(surface, 'mouseup', () => {
+        if (this.#barOwnsFocus && this.#state?.editing) input.focus({ preventScroll: true });
+        else if (!this.#state?.editing) this.#sheetTextInput.refocus();
+      });
+    }
+    this.#disposeObservation = this.#observations.subscribe(SheetFormulaBarObservation, (state) => this.#render(state));
+  }
+
+  public destroy(): void {
+    if (this.#ensureVisibleFrame !== null) this.#platform.cancelAnimationFrame(this.#ensureVisibleFrame);
+    this.#ensureVisibleFrame = null;
+    this.#disposeLocale?.();
+    this.#disposeLocale = undefined;
+    this.#chinese = false;
+    this.#disposeSurfaceResize?.();
+    this.#disposeSurfaceResize = null;
+    this.#disposeObservation?.();
+    this.#disposeObservation = null;
+    this.#events.clear();
+    this.#accessibleGrid?.destroy();
+    this.#accessibleGrid = null;
+    this.#root?.remove();
+    this.#style?.remove();
+    this.#root = null;
+    this.#style = null;
+    this.#nameInput = null;
+    this.#textInput = null;
+    this.#state = null;
+    this.#composing = false;
+    this.#expanded = false;
+    this.#barOwnsFocus = false;
+  }
+
+  #scheduleActiveCellVisibility(): void {
+    if (!this.#expanded || this.#ensureVisibleFrame !== null || !this.#commands.has(EnsureSelectionVisibleCommand))
+      return;
+    this.#ensureVisibleFrame = this.#platform.requestAnimationFrame(() => {
+      this.#ensureVisibleFrame = null;
+      const cell = this.#state?.cell;
+      if (!this.#expanded || !cell) return;
+      const point: [number, number] = [cell[0], cell[1]];
+      this.#commands.run(EnsureSelectionVisibleCommand, { anchor: point, focus: point });
+    });
+  }
+
+  #renderAccessibleGrid(state: SheetFormulaBarState): void {
+    this.#accessibleGrid?.render(
+      state,
+      this.#queries.has(ReadSheetCellDataQuery) ? this.#queries.run(ReadSheetCellDataQuery, void 0) : null,
+      this.#richResults,
+      this.#chinese
+    );
+  }
+
+  #render(state: SheetFormulaBarState): void {
+    this.#state = state;
+    this.#renderAccessibleGrid(state);
+    if (!this.#root || !this.#nameInput || !this.#textInput) return;
+    this.#root.dataset['editing'] = String(state.editing);
+    if (!state.editing) this.#barOwnsFocus = false;
+    if (document.activeElement !== this.#nameInput) this.#nameInput.value = rangeLabel(state);
+    if (this.#composing) return;
+    if (this.#textInput.value !== state.text) this.#textInput.value = state.text;
+    if (state.editing && document.activeElement === this.#textInput && !this.#writing) {
+      this.#textInput.setSelectionRange(state.selectionStart, state.selectionEnd);
+    }
+  }
+
+  #startEdit(): void {
+    this.#barOwnsFocus = true;
+    if (!this.#state?.cell || this.#state.editing) return;
+    const input = this.#textInput;
+    const start = input?.selectionStart ?? 0;
+    const end = input?.selectionEnd ?? start;
+    this.#commands.run(StartFormulaBarEditCommand, void 0);
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(start, end);
+    this.#writeSelection();
+  }
+
+  #writeDraft(): void {
+    const input = this.#textInput;
+    if (!input || this.#composing || !this.#state?.cell) return;
+    this.#writing = true;
+    try {
+      this.#commands.run(SetFormulaBarDraftCommand, {
+        text: input.value,
+        selectionStart: input.selectionStart,
+        selectionEnd: input.selectionEnd,
+      });
+    } finally {
+      this.#writing = false;
+    }
+  }
+
+  #writeSelection(): void {
+    const input = this.#textInput;
+    if (!input || this.#composing || !this.#state?.editing || this.#writing) return;
+    if (
+      input.value === this.#state.text &&
+      input.selectionStart === this.#state.selectionStart &&
+      input.selectionEnd === this.#state.selectionEnd
+    )
+      return;
+    this.#writeDraft();
+  }
+
+  #onInputKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.#commands.run(HandleFormulaBarKeyCommand, { action: 'escape' });
+      this.#focusAfterKey();
+    } else if (this.#composing || event.isComposing) {
+      return;
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      this.#commands.run(
+        HandleFormulaBarKeyCommand,
+        event.altKey
+          ? { action: 'softEnter' }
+          : { action: 'enter', shiftKey: event.shiftKey, primaryModifier: event.ctrlKey || event.metaKey }
+      );
+      this.#focusAfterKey();
+    } else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      this.#commands.run(HandleFormulaBarKeyCommand, { action: 'tab', shiftKey: event.shiftKey });
+      this.#focusAfterKey();
+    } else if (
+      (event.key === 'Home' || event.key === 'End') &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      event.preventDefault();
+      const input = this.#textInput;
+      if (!input) return;
+      const position = event.key === 'Home' ? 0 : input.value.length;
+      input.setSelectionRange(position, position);
+      this.#writeSelection();
+    } else if (
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      if (!this.#observations.getSnapshot(FormulaInputAssistObservation).suggestions.length) return;
+      event.preventDefault();
+      this.#commands.run(HandleFormulaBarKeyCommand, {
+        action: event.key === 'ArrowUp' ? 'suggestionUp' : 'suggestionDown',
+      });
+    } else if (
+      (event.key === 'PageUp' || event.key === 'PageDown') &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      if (!this.#observations.getSnapshot(FormulaInputAssistObservation).suggestions.length) return;
+      event.preventDefault();
+      this.#commands.run(HandleFormulaBarKeyCommand, {
+        action: event.key === 'PageUp' ? 'suggestionPageUp' : 'suggestionPageDown',
+      });
+    } else if (event.key === 'F4' && this.#state?.editing) {
+      event.preventDefault();
+      this.#commands.run(CycleFormulaReferenceCommand, void 0);
+      this.#textInput?.focus({ preventScroll: true });
+    }
+  }
+
+  #focusAfterKey(): void {
+    if (this.#observations.getSnapshot(SheetFormulaBarObservation).editing) {
+      this.#textInput?.focus({ preventScroll: true });
+      return;
+    }
+    this.#barOwnsFocus = false;
+    focusWebSheetSurface(this.#core.renderEngine.renderContext.getRoot());
+  }
+
+  #finish(commit: boolean): void {
+    if (!this.#state?.editing) return;
+    this.#commands.run(commit ? CommitCellEditCommand : CancelCellEditCommand, void 0);
+    if (this.#observations.getSnapshot(SheetFormulaBarObservation).editing) {
+      this.#textInput?.focus({ preventScroll: true });
+      return;
+    }
+    this.#barOwnsFocus = false;
+    focusWebSheetSurface(this.#core.renderEngine.renderContext.getRoot());
+  }
+
+  #insertFormulaPrefix(): void {
+    const input = this.#textInput;
+    if (!input || !this.#state?.cell) return;
+    input.focus({ preventScroll: true });
+    if (!input.value.startsWith('=')) {
+      input.value = `=${input.value}`;
+      input.setSelectionRange(input.value.length, input.value.length);
+      this.#writeDraft();
+    }
+  }
+
+  #onNameKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      this.#restoreName();
+      this.#nameInput?.blur();
+      return;
+    }
+    if (event.key !== 'Enter' || !this.#nameInput) return;
+    event.preventDefault();
+    const cells = this.#queries.has(ReadSheetCellDataQuery) ? this.#queries.run(ReadSheetCellDataQuery, void 0) : null;
+    const selection = cells ? parseAddress(this.#nameInput.value, cells.shape) : null;
+    const inBounds =
+      selection &&
+      cells &&
+      [...selection.anchor, ...selection.focus].every(
+        (coordinate, index) => coordinate >= 0 && coordinate < cells.shape[index % 2]
+      );
+    if (!inBounds) {
+      this.#restoreName();
+      return;
+    }
+    if (this.#state?.editing) this.#commands.run(CommitCellEditCommand, void 0);
+    if (this.#observations.getSnapshot(SheetFormulaBarObservation).editing) return;
+    this.#commands.run(SelectRangeCommand, { ...selection, ensureVisible: true });
+    this.#sheetTextInput.startListener();
+  }
+
+  #restoreName(): void {
+    if (this.#nameInput && this.#state) this.#nameInput.value = rangeLabel(this.#state);
+  }
+}

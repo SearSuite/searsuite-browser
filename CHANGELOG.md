@@ -1,0 +1,22 @@
+# Changelog
+
+Changes intended for users of this repository are recorded here. See [Versioning and compatibility](VERSIONING.md) for the release policy.
+
+## 0.0.4 — 2026-12-03
+
+- Update Canvas overlay rendering and selection statistics in the Sheet status bar.
+- Add custom sheet-tab actions and server-renderable toolbar layouts.
+
+## 0.0.2 — 2026-11-27
+
+- Update all four browser packages for the independent Sheet and Workbook kernels.
+- Breaking: consume Sheet state, commands, queries, observations and view capabilities from their owning entry points.
+- Update toolbars, formula input, filters, validation and npm examples; fix Escape routing, tab scrolling and dropdown focus.
+- Point the document toolbar module entry to its published JavaScript build.
+
+## Unreleased
+
+- Added package repository, issue tracker, and runtime metadata.
+- Added contribution, support, and community guidance.
+
+No historical release is asserted by this file.
