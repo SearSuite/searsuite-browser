@@ -1,5 +1,9 @@
 # @searsuite/sear-browser-adapters
 
+## 0.0.5
+
+- Update package dependency versions for the latest document layout and spreadsheet fixes.
+
 ## 0.0.4 — 2026-12-03
 
 - Support cached canvas overlay redraws and browser editing improvements.
