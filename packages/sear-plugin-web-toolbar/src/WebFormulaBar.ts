@@ -268,7 +268,15 @@ export class WebFormulaBar extends SearFormulaBar {
 
   #writeDraft(): void {
     const input = this.#textInput;
-    if (!input || this.#composing || !this.#state?.cell) return;
+    if (!input || this.#composing || this.#writing || !this.#state?.cell) return;
+    // A multiline insertion can emit several input events with the same final textarea state.
+    if (
+      this.#state.editing &&
+      input.value === this.#state.text &&
+      input.selectionStart === this.#state.selectionStart &&
+      input.selectionEnd === this.#state.selectionEnd
+    )
+      return;
     this.#writing = true;
     try {
       this.#commands.run(SetFormulaBarDraftCommand, {
@@ -282,15 +290,7 @@ export class WebFormulaBar extends SearFormulaBar {
   }
 
   #writeSelection(): void {
-    const input = this.#textInput;
-    if (!input || this.#composing || !this.#state?.editing || this.#writing) return;
-    if (
-      input.value === this.#state.text &&
-      input.selectionStart === this.#state.selectionStart &&
-      input.selectionEnd === this.#state.selectionEnd
-    )
-      return;
-    this.#writeDraft();
+    if (this.#state?.editing) this.#writeDraft();
   }
 
   #onInputKeyDown(event: KeyboardEvent): void {
