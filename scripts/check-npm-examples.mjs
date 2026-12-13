@@ -27,8 +27,8 @@ try {
     assert.match(name, /^@searsuite\//);
     assert.equal(
       version,
-      "0.0.5",
-      `Expected the tested 0.0.5 release set for ${name}.`
+      name === "@searsuite/sear-domain-workbook" ? "0.0.5" : "0.0.6",
+      `Expected the tested 0.0.6 release set for ${name}.`
     );
   }
   run("npm", [

@@ -1,5 +1,9 @@
 # @searsuite/sear-plugin-web-doc-toolbar
 
+## 0.0.6
+
+- Update browser and editor dependencies for spreadsheet and document editing.
+
 ## 0.0.5
 
 - Update package dependency versions for the latest document layout and spreadsheet fixes.

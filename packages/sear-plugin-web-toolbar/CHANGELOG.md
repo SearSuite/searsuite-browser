@@ -1,5 +1,9 @@
 # @searsuite/sear-plugin-web-toolbar
 
+## 0.0.6
+
+- Skip redundant formula bar input events and selection updates during multiline editing.
+
 ## 0.0.5
 
 - Update package dependency versions for the latest document layout and spreadsheet fixes.

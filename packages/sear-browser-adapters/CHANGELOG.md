@@ -1,5 +1,9 @@
 # @searsuite/sear-browser-adapters
 
+## 0.0.6
+
+- Show a thin crosshair when hovering over or dragging the fill handle.
+
 ## 0.0.5
 
 - Update package dependency versions for the latest document layout and spreadsheet fixes.
