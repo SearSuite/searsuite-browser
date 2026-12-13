@@ -16,6 +16,7 @@ export class WebCursorEngine extends CursorEngine {
   #tokenMap = new Map<string, string>([
     [CursorToken.Default, 'default'],
     [CursorToken.Cell, CURSOR_CELL],
+    [CursorToken.FillHandle, CURSOR_FILL_HANDLE],
     [CursorToken.Text, 'text'],
     [CursorToken.RowSelect, CURSOR_ROW_SELECT],
     [CursorToken.ColumnSelect, CURSOR_COL_SELECT],
@@ -63,6 +64,12 @@ export class WebCursorEngine extends CursorEngine {
 }
 
 // ── SVG Data URI custom cursors ────────────────────────────────────────────────
+
+/** Thin black plus with a white outline, centered on the fill handle. */
+const CURSOR_FILL_HANDLE =
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='17'%3E` +
+  `%3Cpath d='M2.5 8.5h12M8.5 2.5v12' stroke='white' stroke-width='3' stroke-linecap='square'/%3E` +
+  `%3Cpath d='M2 8.5h13M8.5 2v13' stroke='black'/%3E%3C/svg%3E") 8 8, crosshair`;
 
 /** Crosshair / plus (grid cell), hotspot (15, 15). */
 const CURSOR_CELL =
