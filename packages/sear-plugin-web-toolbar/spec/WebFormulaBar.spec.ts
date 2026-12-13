@@ -14,7 +14,10 @@ import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
 import { WebTextInput } from '@searsuite/sear-browser-adapters';
 import { WebFormulaBar } from '../src/WebFormulaBar';
 
-it('BUG-1165 moves the focused formula-bar caret with Home and End while suggestions are open', () => {
+function withEditingFormulaBar(
+  check: (input: HTMLTextAreaElement, onDraft: jest.Mock, onSuggestionKey: jest.Mock) => void,
+  text = '=SU'
+) {
   const platform = new BrowserPlatform();
   const commands = new SheetCommandBus();
   const queries = new SheetQueryRegistry();
@@ -43,10 +46,10 @@ it('BUG-1165 moves the focused formula-bar caret with Home and End while suggest
     getSnapshot: (): SheetFormulaBarState => ({
       cell: [0, 0],
       range: { start: [0, 0], end: [0, 0] },
-      text: '=SU',
+      text,
       editing: true,
-      selectionStart: 3,
-      selectionEnd: 3,
+      selectionStart: text.length,
+      selectionEnd: text.length,
     }),
     subscribe: () => () => {},
   });
@@ -65,8 +68,34 @@ it('BUG-1165 moves the focused formula-bar caret with Home and End while suggest
     bar.mount(target);
     const input = target.querySelector<HTMLTextAreaElement>('[aria-label="Formula bar"]')!;
     input.focus();
-    input.value = '=SU';
-    input.setSelectionRange(3, 3);
+    input.value = text;
+    input.setSelectionRange(text.length, text.length);
+    check(input, onDraft, onSuggestionKey);
+  } finally {
+    bar.destroy();
+    textInput.stopListener();
+    observations.destroy();
+    surface.remove();
+    target.remove();
+  }
+}
+
+it('ignores repeated input for an already synchronized multiline draft but forwards caret and text changes', () => {
+  withEditingFormulaBar((input, onDraft) => {
+    input.dispatchEvent(new InputEvent('input'));
+    input.dispatchEvent(new InputEvent('input'));
+    expect(onDraft).not.toHaveBeenCalled();
+    input.setSelectionRange(1, 1);
+    input.dispatchEvent(new InputEvent('input'));
+    expect(onDraft).toHaveBeenCalledWith({ text: 'a\nb', selectionStart: 1, selectionEnd: 1 });
+    input.value = 'a\nc';
+    input.dispatchEvent(new InputEvent('input'));
+    expect(onDraft).toHaveBeenLastCalledWith({ text: 'a\nc', selectionStart: 3, selectionEnd: 3 });
+  }, 'a\nb');
+});
+
+it('BUG-1165 moves the focused formula-bar caret with Home and End while suggestions are open', () => {
+  withEditingFormulaBar((input, onDraft, onSuggestionKey) => {
     for (const [key, expectedPosition] of [
       ['Home', 0],
       ['End', 3],
@@ -82,13 +111,7 @@ it('BUG-1165 moves the focused formula-bar caret with Home and End while suggest
     input.dispatchEvent(pageDown);
     expect(pageDown.defaultPrevented).toBe(true);
     expect(onSuggestionKey).toHaveBeenCalledWith({ action: 'suggestionPageDown' });
-  } finally {
-    bar.destroy();
-    textInput.stopListener();
-    observations.destroy();
-    surface.remove();
-    target.remove();
-  }
+  });
 });
 
 it('BUG-947 restores the editor input after a name-box jump so typing reaches the cell editor', () => {
