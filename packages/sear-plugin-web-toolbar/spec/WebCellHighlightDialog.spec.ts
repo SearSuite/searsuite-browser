@@ -1,5 +1,5 @@
 import { type SheetCommandBus, type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
-import { AddCellHighlightRuleCommand, CellHighlightKind, CellHighlightStyle, RemoveCellHighlightRuleCommand } from '@searsuite/sear-plugin-cell-highlight';
+import { AddCellHighlightRuleCommand, CellHighlightKind, CellHighlightStyle, CellHighlightValueOperator, RemoveCellHighlightRuleCommand } from '@searsuite/sear-plugin-cell-highlight';
 import { WebCellHighlightDialog } from '../src/WebCellHighlightDialog';
 
 describe('WebCellHighlightDialog', () => {
@@ -23,6 +23,27 @@ describe('WebCellHighlightDialog', () => {
       anchor: [1, 2], focus: [8, 2],
       condition: { kind: CellHighlightKind.Top, count: 25, percent: true }, style: 'redFill',
     });
+  });
+
+  it('BUGS-83 keeps the rule open with an inline message when no fill is selected', () => {
+    const run = jest.fn();
+    const dialog = new WebCellHighlightDialog(
+      { run } as unknown as SheetCommandBus,
+      {} as SheetQueryRegistry,
+      () => ({ anchor: [0, 0], focus: [4, 0] }),
+    );
+    dialog.openCreate({ kind: CellHighlightKind.Value, operator: CellHighlightValueOperator.Greater, value: '20' });
+    const option = document.querySelector<HTMLInputElement>('input[name="highlight-style"]:checked')!;
+    option.checked = false;
+    const confirm = document.querySelector<HTMLButtonElement>('[data-role="confirm"]')!;
+    expect(() => confirm.click()).not.toThrow();
+    expect(run).not.toHaveBeenCalled();
+    expect(document.querySelector('.sear-cell-highlight-styles [role="alert"]')?.textContent)
+      .toBe('Choose a fill style.');
+    option.click();
+    expect(document.querySelector('.sear-cell-highlight-styles [role="alert"]')?.textContent).toBe('');
+    confirm.click();
+    expect(run).toHaveBeenCalledWith(AddCellHighlightRuleCommand, expect.objectContaining({ style: CellHighlightStyle.RedFill }));
   });
 
   it('BUG-475 reports an invalid second comparison on the second field', () => {

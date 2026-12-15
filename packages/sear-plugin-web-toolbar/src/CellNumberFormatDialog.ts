@@ -6,6 +6,11 @@ import {
 } from '@searsuite/sear-domain-cell-types';
 import { SheetHorizontalAlignment, SheetVerticalAlignment } from '@searsuite/sear-plugin-alignment';
 import { SheetBorderLineStyle, SheetBorderPreset, type SheetBorderStroke } from '@searsuite/sear-plugin-cell-border';
+import {
+  MaxSheetTextIndent,
+  type SheetCellProtection,
+  type SheetCellProtectionSelection,
+} from '@searsuite/sear-plugin-cell-format';
 import { classifyExcelCode } from './classifyExcelCode';
 import { validateExcelCode } from './validateExcelCode';
 
@@ -177,9 +182,15 @@ export interface CellFormatDialogSections {
   readonly currentVerticalAlignment?: string | null | undefined;
   readonly currentFill?: string | null | undefined;
   readonly currentTextStyle?: Readonly<Record<string, unknown>> | undefined;
+  readonly currentWrap?: boolean | undefined;
+  readonly currentIndent?: number | undefined;
+  readonly currentProtection?: SheetCellProtectionSelection | undefined;
   readonly textStyleEnabled: boolean;
   readonly onApplyAlignment: (value: SheetHorizontalAlignment) => void;
   readonly onApplyVerticalAlignment: (value: SheetVerticalAlignment) => void;
+  readonly onApplyWrap?: ((value: boolean) => void) | undefined;
+  readonly onApplyIndent?: ((value: number) => void) | undefined;
+  readonly onApplyProtection?: ((value: Partial<SheetCellProtection>) => void) | undefined;
   readonly onApplyTextStyle: (attrs: Readonly<Record<string, unknown>>) => void;
   readonly onApplyBorder: (preset: SheetBorderPreset, stroke: SheetBorderStroke) => void;
   readonly onApplyFill: (value: string | null) => void;
@@ -240,6 +251,10 @@ export class CellNumberFormatDialog {
     let selectedFormat = options.currentFormat;
     let formatChanged = false;
     let numberValid = true;
+    let indentValid = true;
+    let indentDraft: string | undefined;
+    let wrap: boolean | undefined;
+    let protection: Partial<SheetCellProtection> = {};
     let horizontal: SheetHorizontalAlignment | undefined;
     let vertical: SheetVerticalAlignment | undefined;
     const textStyle: Record<string, unknown> = {};
@@ -264,7 +279,7 @@ export class CellNumberFormatDialog {
         selectedFormat = format;
         categoryDrafts.set(category.id, format);
         formatChanged = !sameFormat(format, options.currentFormat);
-      }, (valid) => { numberValid = valid; confirm.disabled = !valid; });
+      }, (valid) => { numberValid = valid; confirm.disabled = !valid || !indentValid; });
     };
 
     CELL_NUMBER_FORMAT_CATEGORIES.forEach((category) => {
@@ -285,7 +300,7 @@ export class CellNumberFormatDialog {
         tabButtons.forEach((button, label) => button.setAttribute('aria-selected', String(label === name)));
         body.hidden = name !== 'Number';
         extra.hidden = name === 'Number';
-        confirm.disabled = !numberValid;
+        confirm.disabled = !numberValid || !indentValid;
         extra.replaceChildren();
         if (name === 'Alignment') {
           const horizontalInput = formatSelect('Horizontal alignment', [
@@ -297,6 +312,23 @@ export class CellNumberFormatDialog {
           horizontalInput.addEventListener('change', () => { horizontal = horizontalInput.value as SheetHorizontalAlignment; });
           verticalInput.addEventListener('change', () => { vertical = verticalInput.value as SheetVerticalAlignment; });
           extra.append(horizontalInput.parentElement!, verticalInput.parentElement!);
+          if (sections.onApplyIndent) {
+            const indent = formatInput('Indent', 'number', indentDraft ?? String(sections.currentIndent ?? 0));
+            indent.min = '0';
+            indent.max = String(MaxSheetTextIndent);
+            indent.required = true;
+            indent.addEventListener('input', () => {
+              indentDraft = indent.value;
+              indentValid = indent.validity.valid;
+              confirm.disabled = !numberValid || !indentValid;
+            });
+            extra.append(indent.parentElement!);
+          }
+          if (sections.onApplyWrap) {
+            const wrapInput = formatCheckbox('Wrap text', wrap ?? sections.currentWrap ?? false);
+            wrapInput.addEventListener('change', () => { wrap = wrapInput.checked; });
+            extra.append(wrapInput.parentElement!);
+          }
         } else if (name === 'Font') {
           if (!sections.textStyleEnabled) {
             const note = document.createElement('p');
@@ -342,7 +374,20 @@ export class CellNumberFormatDialog {
           extra.append(color.parentElement!, clear.parentElement!);
         } else if (name === 'Protection') {
           const note = document.createElement('p');
-          note.textContent = 'Cell locking and hidden formulas are not supported in this sheet.';
+          if (sections.currentProtection && sections.onApplyProtection) {
+            const locked = protection.locked ?? sections.currentProtection.locked;
+            const hidden = protection.hidden ?? sections.currentProtection.hidden;
+            const lockedInput = formatCheckbox('Locked', locked === true);
+            const hiddenInput = formatCheckbox('Hidden', hidden === true);
+            lockedInput.indeterminate = locked === null;
+            hiddenInput.indeterminate = hidden === null;
+            lockedInput.addEventListener('change', () => { protection = { ...protection, locked: lockedInput.checked }; });
+            hiddenInput.addEventListener('change', () => { protection = { ...protection, hidden: hiddenInput.checked }; });
+            extra.append(lockedInput.parentElement!, hiddenInput.parentElement!);
+            note.textContent = 'These settings take effect when worksheet protection is enabled.';
+          } else {
+            note.textContent = 'Cell protection options are unavailable in this sheet.';
+          }
           extra.append(note);
         }
       };
@@ -371,6 +416,9 @@ export class CellNumberFormatDialog {
         if (!sections || formatChanged) options.onApply(selectedFormat);
         if (horizontal) sections?.onApplyAlignment(horizontal);
         if (vertical) sections?.onApplyVerticalAlignment(vertical);
+        if (indentDraft !== undefined) sections?.onApplyIndent?.(Number(indentDraft));
+        if (wrap !== undefined) sections?.onApplyWrap?.(wrap);
+        if (protection.locked !== undefined || protection.hidden !== undefined) sections?.onApplyProtection?.(protection);
         if (Object.keys(textStyle).length) sections?.onApplyTextStyle(textStyle);
         if (borderPreset) sections?.onApplyBorder(borderPreset, { color: borderColor, style: borderStyle });
         if (fill !== undefined) sections?.onApplyFill(fill);

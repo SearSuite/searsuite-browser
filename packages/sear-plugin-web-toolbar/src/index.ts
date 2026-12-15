@@ -6,7 +6,7 @@
 
 export { SearWebToolbar } from './SearWebToolbar';
 export { type ConditionalRuleBounds, type ConditionalRuleListRow } from './WebCellHighlightDialog';
-export { WebFormulaBar } from './WebFormulaBar';
+export { WebFormulaBar, WebNameBoxNavigationSymbol, type WebNameBoxNavigation } from './WebFormulaBar';
 export { WebSheetClipboard } from './WebSheetClipboard';
 export { WebSheetAdapterDefaults } from './WebSheetAdapterDefaults';
 export { HeadlessToolbar, SearToolbar } from '@searsuite/sear-assembly-plugin';

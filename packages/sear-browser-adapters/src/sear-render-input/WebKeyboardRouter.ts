@@ -196,6 +196,14 @@ export class WebKeyboardRouter extends KeyboardRouter {
         return;
       }
     }
+    if (event.ctrlKey && !event.metaKey && event.shiftKey && !event.altKey &&
+        (event.code === "Semicolon" || event.key === ":" || event.key === ";")) {
+      if (this.#handlers.onInsertCurrentTime?.()) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+    }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
       if (
         event.ctrlKey &&

@@ -298,9 +298,12 @@ describe('SearWebBottomBar', () => {
       expect(target.querySelector('[data-sheet-id="sheet-4"]')?.textContent).toBe('Sales');
       expect(target.querySelector('.sear-sheet-bottom-bar__rename')).toBeNull();
 
+      const gridKeydown = jest.fn();
+      target.addEventListener('keydown', gridKeydown);
       target
         .querySelector<HTMLElement>('[data-sheet-id="sheet-4"]')
         ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
+      expect(gridKeydown).not.toHaveBeenCalled();
       input = target.querySelector<HTMLInputElement>('.sear-sheet-bottom-bar__rename');
       expect(input?.value).toBe('Sales');
       input!.value = 'Discarded';
