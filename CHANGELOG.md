@@ -2,6 +2,11 @@
 
 Changes intended for users of this repository are recorded here. See [Versioning and compatibility](VERSIONING.md) for the release policy.
 
+## Unreleased
+
+- Restore hidden rows and columns from the header context menu.
+- Restore the sheet tab cleanly when a rename is canceled with Escape or ends after focus moves away.
+
 ## 0.0.4 — 2026-12-03
 
 - Update Canvas overlay rendering and selection statistics in the Sheet status bar.

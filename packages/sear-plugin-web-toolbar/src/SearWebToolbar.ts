@@ -1,3 +1,9 @@
+import {
+  HideSheetRowsCommand,
+  HideSheetColumnsCommand,
+  UnhideSheetRowsCommand,
+  UnhideSheetColumnsCommand,
+} from '@searsuite/sear-plugin-resize';
 import { focusWebSheetSurface } from './focusWebSheetSurface';
 import { FileDownload } from '@searsuite/sear-foundation-platform';
 import { WebDropdownController } from './dropdown/WebDropdownController';
@@ -21,7 +27,9 @@ import {
   type SheetRangeInput,
 } from '@searsuite/sear-assembly-commands';
 import { CellFormats, CellType, type CellFormat } from '@searsuite/sear-domain-cell-types';
-import { IFormulaResultProvider } from '@searsuite/sear-domain-formula-engine';
+import { FormulaBatchFlushedEventType, IFormulaResultProvider } from '@searsuite/sear-domain-formula-engine';
+import { FormulaCalculationTraceObservation } from '@searsuite/sear-plugin-formula';
+import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { stringToRichDoc } from '@searsuite/sear-domain-doc';
 import {
   SetRangeAlignmentCommand,
@@ -42,7 +50,13 @@ import {
 } from '@searsuite/sear-plugin-duplicate';
 import {
   AdjustRangeCellFormatDecimalPlacesCommand,
+  ReadRangeCellProtectionQuery,
   ReadSheetCellFormatQuery,
+  SetRangeCellProtectionCommand,
+  SetRangeTextWrapCommand,
+  SetRangeTextIndentCommand,
+  ReadSheetCellTextStyleQuery,
+  readSheetCellTextStyles,
   SetRangeCellFormatCommand,
 } from '@searsuite/sear-plugin-cell-format';
 import { Injectable, Inject } from '@searsuite/sear-foundation-di';
@@ -71,6 +85,7 @@ import { ensureSheetToolbarCommands } from './SheetToolbarCommands';
 import {
   CancelCellEditCommand,
   CommitCellEditCommand,
+  FormulaInputAssistObservation,
   HandleDocumentInputCommand,
   IsCellEditingQuery,
   ReadSelectedCellEditTextQuery,
@@ -228,6 +243,7 @@ export class SearWebToolbar extends SearToolbar {
   #disposeFormatPainter: (() => void) | null = null;
   #mergePending = false;
   #formulaAssist: WebFormulaAssistPopover | null = null;
+  #disposeFormulaTrace: (() => void) | undefined;
 
   /** Constructs the toolbar adapter for one sheet editor. */
   constructor(
@@ -481,16 +497,25 @@ export class SearWebToolbar extends SearToolbar {
         if (event.phase === CommandExecutionPhase.Completed) this.#dataValidationFeedback?.refresh();
       });
     }
-    if (this.observations && this.#commandBus) {
+    if (this.observations?.has(FormulaInputAssistObservation) && this.#commandBus) {
       const renderTarget = this.#searCore.renderEngine.renderContext.getRoot();
       if (renderTarget instanceof Element) {
         this.#formulaAssist = new WebFormulaAssistPopover(this.observations, this.#commandBus, renderTarget, 'zh');
       }
     }
+    if (this.observations?.has(FormulaCalculationTraceObservation)) {
+      this.#disposeFormulaTrace = this.observations.subscribe(FormulaCalculationTraceObservation, (event) => {
+        if (event.type !== FormulaBatchFlushedEventType) return;
+        const first = event.circularReferences?.[0];
+        if (first) this.#showToast(`Circular reference found at ${columnIndexToLabel(first.col)}${first.row + 1}.`);
+      });
+    }
   }
 
   /** Removes DOM nodes and subscriptions owned by the toolbar. */
   public destroy(): void {
+    this.#disposeFormulaTrace?.();
+    this.#disposeFormulaTrace = undefined;
     this.#disposeCutEscape?.();
     this.#disposeCutEscape = null;
     this.#disposeContextMenu?.();
@@ -681,6 +706,7 @@ export class SearWebToolbar extends SearToolbar {
 
     const toast = document.createElement('div');
     toast.className = 'sear-toolbar__toast';
+    toast.setAttribute('role', 'status');
     toast.textContent = message;
     document.body.appendChild(toast);
 
@@ -692,7 +718,7 @@ export class SearWebToolbar extends SearToolbar {
   /** Keeps the complete replica layout while enabling only official commands. */
   #wireCommandBackedControls(root: HTMLElement): void {
     const actions = this.#commandBus
-      ? new Map<string, () => void>([
+      ? new Map<string, (event: MouseEvent) => void>([
           ['toolbar-undo', () => this.#runHistoryAction('undo')],
           ['toolbar-redo', () => this.#runHistoryAction('redo')],
           ['MergeCellButton', () => void this.#toggleMergeCells()],
@@ -700,20 +726,39 @@ export class SearWebToolbar extends SearToolbar {
           ['toolbar-cut', () => void this.#cut()],
           ['toolbar-paste', () => void this.#paste()],
         ])
-      : new Map<string, () => void>();
+      : new Map<string, (event: MouseEvent) => void>();
+    if (this.#commandBus?.has(SetRangeTextWrapCommand)) {
+      actions.set('toolbar-wrap', () => {
+        const selections = this.#getSelectionRanges();
+        const anchor = selections[0]?.anchor;
+        if (!anchor) return;
+        const wrap = !(readSheetCellTextStyles(this.#searCore.getDataEngine())?.getItem(...anchor)?.wrap ?? false);
+        this.#setTextWrap(wrap);
+      });
+    }
+    if (this.#commandBus?.has(SetRangeTextIndentCommand)) {
+      actions.set('toolbar-increase-indent', () => this.#setTextIndent('increase'));
+      actions.set('toolbar-decrease-indent', () => this.#setTextIndent('decrease'));
+    }
     if (this.#commandBus?.has(SetRangeAlignmentCommand)) {
       actions.set('toolbar-leftAlign', () => this.#setAlignment(SheetHorizontalAlignment.Left));
       actions.set('toolbar-centerAlign', () => this.#setAlignment(SheetHorizontalAlignment.Center));
       actions.set('toolbar-rightAlign', () => this.#setAlignment(SheetHorizontalAlignment.Right));
     }
     if (this.#commandBus?.has(SetRangeCellBorderCommand)) {
-      actions.set('border-set', () => {
-        const anchor = root.querySelector<HTMLElement>('[data-testid="border-set"]');
-        if (!anchor) return;
-        this.#cellBorderMenu.open(anchor, (preset, stroke) => {
+      actions.set('border-set', (event) => {
+        if (!this.#commitEditBeforeToolbarAction()) return;
+        const anchor = event.currentTarget;
+        if (!(anchor instanceof HTMLElement)) return;
+        const applyBorder = (preset: SheetBorderPreset, stroke: SheetBorderStroke): void => {
           const borders = this.#getSelectionRanges().map((range) => ({ ...range, preset, stroke }));
           if (borders.length) this.#commandBus?.run(SetRangeCellBorderCommand, { borders });
-        });
+        };
+        if (event.target instanceof Element && event.target.closest('.wd3-toolbar-split-left')) {
+          this.#cellBorderMenu.applyCurrent(applyBorder);
+        } else {
+          this.#cellBorderMenu.open(anchor, applyBorder);
+        }
       });
     }
     if (this.#commandBus?.has(SetRangeVerticalAlignmentCommand)) {
@@ -814,7 +859,7 @@ export class SearWebToolbar extends SearToolbar {
       replacement.disabled = false;
       replacement.addEventListener('click', (event) => {
         event.stopPropagation();
-        action();
+        action(event);
       });
     });
   }
@@ -1208,11 +1253,15 @@ export class SearWebToolbar extends SearToolbar {
     const range = this.#getSelectionRange();
     if (!range) return DISABLED_INLINE_STYLE_STATE;
     const cell = this.queries.run(ReadSheetCellDataQuery, void 0).getItem(...range.anchor);
-    if (!cell || (cell.type !== CellType.String && cell.type !== CellType.RichText)) return DISABLED_INLINE_STYLE_STATE;
-    const doc =
-      typeof cell.value === 'string' ? stringToRichDoc(cell.value) : Array.isArray(cell.value) ? cell.value : null;
-    if (!doc) return DISABLED_INLINE_STYLE_STATE;
-    const values = this.#embeddedEditor.formatting.capture(doc);
+    let values: Readonly<Record<string, unknown>>;
+    if (cell?.type === CellType.String || cell?.type === CellType.RichText) {
+      const doc = typeof cell.value === 'string' ? stringToRichDoc(cell.value) : Array.isArray(cell.value) ? cell.value : null;
+      if (!doc) return DISABLED_INLINE_STYLE_STATE;
+      values = this.#embeddedEditor.formatting.capture(doc);
+    } else {
+      if (!this.queries.has(ReadSheetCellTextStyleQuery)) return DISABLED_INLINE_STYLE_STATE;
+      values = { ...this.queries.run(ReadSheetCellTextStyleQuery, undefined).getItem(...range.anchor) };
+    }
     return Object.fromEntries(
       INLINE_STYLE_CONTROLS.map(({ styleKey }) => [
         styleKey,
@@ -1591,6 +1640,15 @@ export class SearWebToolbar extends SearToolbar {
         },
       });
     if (isRowHeader) {
+      const selection = { index: anchor[0], count: focus[0] - anchor[0] + 1 };
+      if (this.#commandBus.has(HideSheetRowsCommand))
+        actions.push({ label: 'Hide rows', run: () => this.#commandBus?.run(HideSheetRowsCommand, selection) });
+      if (
+        this.#commandBus.has(UnhideSheetRowsCommand) &&
+        rows.someStoredInRange(0, anchor[0], 0, focus[0], (size) => size === 0)
+      ) {
+        actions.push({ label: 'Unhide rows', run: () => this.#commandBus?.run(UnhideSheetRowsCommand, selection) });
+      }
       if (this.#commandBus.has(InsertRowCommand))
         actions.push({
           label: 'Insert rows above',
@@ -1602,6 +1660,15 @@ export class SearWebToolbar extends SearToolbar {
           run: () => this.#commandBus?.run(DeleteRowCommand, { index: anchor[0], count: focus[0] - anchor[0] + 1 }),
         });
     } else if (isColumnHeader) {
+      const selection = { index: anchor[1], count: focus[1] - anchor[1] + 1 };
+      if (this.#commandBus.has(HideSheetColumnsCommand))
+        actions.push({ label: 'Hide columns', run: () => this.#commandBus?.run(HideSheetColumnsCommand, selection) });
+      if (
+        this.#commandBus.has(UnhideSheetColumnsCommand) &&
+        columns.someStoredInRange(0, anchor[1], 0, focus[1], (size) => size === 0)
+      ) {
+        actions.push({ label: 'Unhide columns', run: () => this.#commandBus?.run(UnhideSheetColumnsCommand, selection) });
+      }
       if (this.#commandBus.has(InsertColumnCommand))
         actions.push({
           label: 'Insert columns left',
@@ -1874,6 +1941,16 @@ export class SearWebToolbar extends SearToolbar {
     this.#openFormatDialog(true);
   }
 
+  #setTextIndent(indent: number | 'increase' | 'decrease'): void {
+    const ranges = this.#getSelectionRanges().map((range) => ({ ...range, indent }));
+    if (ranges.length) this.#commandBus?.run(SetRangeTextIndentCommand, { ranges });
+  }
+
+  #setTextWrap(wrap: boolean): void {
+    const ranges = this.#getSelectionRanges().map((range) => ({ ...range, wrap }));
+    if (ranges.length) this.#commandBus?.run(SetRangeTextWrapCommand, { ranges });
+  }
+
   #openFormatDialog(full: boolean): void {
     const range = this.#getSelectionRange();
     if (!range || !this.queries?.has(ReadSheetCellFormatQuery)) return;
@@ -1886,6 +1963,11 @@ export class SearWebToolbar extends SearToolbar {
         : void 0);
     this.#refreshCellFormatStatus();
     const textState = full ? this.#readGridInlineStyleState() : null;
+    const textLayout = full ? readSheetCellTextStyles(this.#searCore.getDataEngine())?.getItem(row, column) : null;
+    const protectionRanges = full ? this.#getSelectionRanges() : [];
+    const protectionCommands = this.#commandBus?.has(SetRangeCellProtectionCommand) ? this.#commandBus : undefined;
+    const currentProtection = protectionRanges.length && this.queries.has(ReadRangeCellProtectionQuery)
+      ? this.queries.run(ReadRangeCellProtectionQuery, protectionRanges) : undefined;
     const currentTextStyle = textState
       ? Object.fromEntries(Object.entries(textState).map(([key, status]) => [key, status.value]))
       : undefined;
@@ -1902,9 +1984,17 @@ export class SearWebToolbar extends SearToolbar {
             ),
             currentFill: readSheetCellFills(this.#searCore.getDataEngine())?.getItem(row, column),
             currentTextStyle,
+            currentWrap: textLayout?.wrap,
+            currentIndent: textLayout?.indent,
+            currentProtection,
             textStyleEnabled: textState?.['bold']?.enabled === true,
             onApplyAlignment: (value) => this.#setAlignment(value),
             onApplyVerticalAlignment: (value) => this.#setVerticalAlignment(value),
+            onApplyWrap: this.#commandBus?.has(SetRangeTextWrapCommand) ? (value) => this.#setTextWrap(value) : undefined,
+            onApplyIndent: this.#commandBus?.has(SetRangeTextIndentCommand) ? (value) => this.#setTextIndent(value) : undefined,
+            onApplyProtection: protectionCommands
+              ? (protection) => protectionCommands.run(SetRangeCellProtectionCommand, { ranges: protectionRanges, protection })
+              : undefined,
             onApplyTextStyle: (attrs) => this.#setEmbeddedInlineStyle(attrs),
             onApplyBorder: (preset: SheetBorderPreset, stroke: SheetBorderStroke) => {
               if (!this.#commandBus?.has(SetRangeCellBorderCommand)) return;

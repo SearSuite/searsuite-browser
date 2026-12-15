@@ -127,6 +127,7 @@ it('BUG-947 restores the editor input after a name-box jump so typing reaches th
   const onTextInput = jest.fn();
   textInput.subscribe({ onTextInput });
   const select = jest.fn();
+  const selectOtherSheet = jest.fn();
   commands.bind({
     executePipeline: (pipeline) => pipeline.steps.forEach((step) => step.localAction?.()),
     applyEffect: () => {},
@@ -145,7 +146,10 @@ it('BUG-947 restores the editor input after a name-box jump so typing reaches th
     selectionEnd: 0,
   };
   observations.register(SheetFormulaBarObservation, { getSnapshot: () => state, subscribe: () => () => {} });
-  const bar = new WebFormulaBar(platform, commands, queries, observations, core, textInput);
+  const bar = new WebFormulaBar(platform, commands, queries, observations, core, textInput, undefined, {
+    findSheet: (name) => name.toLowerCase() === "sheet's ! two"
+      ? { shape: [200, 52], select: selectOtherSheet } : undefined,
+  });
   try {
     bar.mount(target);
     const name = target.querySelector<HTMLInputElement>('[aria-label="Name box"]')!;
@@ -158,6 +162,14 @@ it('BUG-947 restores the editor input after a name-box jump so typing reaches th
     input.value = 'typed-after-name';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     expect(onTextInput).toHaveBeenCalledWith(expect.objectContaining({ text: 'typed-after-name' }));
+    name.focus();
+    name.value = "'sheet''s ! two'!aa125";
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(selectOtherSheet).toHaveBeenCalledWith({ anchor: [124, 26], focus: [124, 26] });
+    name.value = "'Sheet''s ! Two'!A0";
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(selectOtherSheet).toHaveBeenCalledTimes(1);
+    expect(name.value).toBe('A1');
     const grid = document.getElementById(surface.getAttribute('data-sear-grid-proxy')!);
     grid?.focus();
     surface.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));

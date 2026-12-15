@@ -39,10 +39,18 @@ function rangeLabel(state: SheetFormulaBarState): string {
   return `${cellLabel(range.start[0], range.start[1])}:${cellLabel(range.end[0], range.end[1])}`;
 }
 
+type NameBoxRange = { anchor: [number, number]; focus: [number, number] };
+
+/** Optional host capability for navigation to a named worksheet. */
+export const WebNameBoxNavigationSymbol = Symbol.for('WebNameBoxNavigation');
+export interface WebNameBoxNavigation {
+  findSheet(name: string): { readonly shape: readonly number[]; select(range: NameBoxRange): void } | undefined;
+}
+
 export function parseAddress(
   text: string,
   shape: readonly number[]
-): { anchor: [number, number]; focus: [number, number] } | null {
+): NameBoxRange | null {
   const address = text.trim();
   const columns = /^([A-Z]+):([A-Z]+)$/i.exec(address);
   if (columns) {
@@ -70,6 +78,7 @@ export class WebFormulaBar extends SearFormulaBar {
   readonly #core: SearCoreSheet;
   readonly #sheetTextInput: TextInput;
   readonly #richResults: IFormulaRichResultProvider | undefined;
+  readonly #nameBoxNavigation: WebNameBoxNavigation | undefined;
 
   public static readonly symbol = Symbol.for('WebFormulaBar');
 
@@ -97,7 +106,8 @@ export class WebFormulaBar extends SearFormulaBar {
     @Inject(ObservationRegistry.symbol) observations: ObservationRegistry,
     @Inject(SearCoreSheet.symbol) core: SearCoreSheet,
     @Inject(TextInput.symbol) sheetTextInput: TextInput,
-    @Inject(IFormulaRichResultProvider.symbol) richResults?: IFormulaRichResultProvider
+    @Inject(IFormulaRichResultProvider.symbol) richResults?: IFormulaRichResultProvider,
+    @Inject(WebNameBoxNavigationSymbol) nameBoxNavigation?: WebNameBoxNavigation,
   ) {
     super();
     this.#platform = platform;
@@ -107,6 +117,7 @@ export class WebFormulaBar extends SearFormulaBar {
     this.#core = core;
     this.#sheetTextInput = sheetTextInput;
     this.#richResults = richResults;
+    this.#nameBoxNavigation = nameBoxNavigation;
     this.#events = new WebControlEventScope(platform);
   }
 
@@ -396,13 +407,19 @@ export class WebFormulaBar extends SearFormulaBar {
     }
     if (event.key !== 'Enter' || !this.#nameInput) return;
     event.preventDefault();
-    const cells = this.#queries.has(ReadSheetCellDataQuery) ? this.#queries.run(ReadSheetCellDataQuery, void 0) : null;
-    const selection = cells ? parseAddress(this.#nameInput.value, cells.shape) : null;
+    const text = this.#nameInput.value.trim();
+    const separator = text.lastIndexOf('!');
+    const qualifier = separator < 0 ? null : /^(?:'((?:[^']|'')+)'|([^'!]+))$/.exec(text.slice(0, separator));
+    const name = qualifier?.[1]?.replace(/''/g, "'") ?? qualifier?.[2];
+    const sheet = name === undefined ? undefined : this.#nameBoxNavigation?.findSheet(name);
+    const shape = separator >= 0 ? sheet?.shape : this.#queries.has(ReadSheetCellDataQuery)
+      ? this.#queries.run(ReadSheetCellDataQuery, void 0).shape : undefined;
+    const selection = shape ? parseAddress(text.slice(separator + 1), shape) : null;
     const inBounds =
       selection &&
-      cells &&
+      shape &&
       [...selection.anchor, ...selection.focus].every(
-        (coordinate, index) => coordinate >= 0 && coordinate < cells.shape[index % 2]
+        (coordinate, index) => coordinate >= 0 && coordinate < shape[index % 2]
       );
     if (!inBounds) {
       this.#restoreName();
@@ -410,8 +427,9 @@ export class WebFormulaBar extends SearFormulaBar {
     }
     if (this.#state?.editing) this.#commands.run(CommitCellEditCommand, void 0);
     if (this.#observations.getSnapshot(SheetFormulaBarObservation).editing) return;
-    this.#commands.run(SelectRangeCommand, { ...selection, ensureVisible: true });
-    this.#sheetTextInput.startListener();
+    if (sheet) sheet.select(selection);
+    else this.#commands.run(SelectRangeCommand, { ...selection, ensureVisible: true });
+    if (this.#nameInput) this.#sheetTextInput.startListener();
   }
 
   #restoreName(): void {

@@ -39,6 +39,7 @@ export class WebCellBorderMenu {
   #root: HTMLElement | null = null;
   #anchor: HTMLElement | null = null;
   #color = '#000000';
+  #preset: SheetBorderPreset = SheetBorderPreset.All;
   #style: SheetBorderLineStyle = SheetBorderLineStyle.Thin;
   readonly #handleOutside = (event: PointerEvent): void => {
     if (!this.#root?.contains(event.target as Node) && !this.#anchor?.contains(event.target as Node)) this.close();
@@ -51,6 +52,12 @@ export class WebCellBorderMenu {
       anchor?.focus();
     }
   };
+
+  /** Applies the last chosen border, or all borders with a thin black stroke initially. */
+  public applyCurrent(apply: (preset: SheetBorderPreset, stroke: SheetBorderStroke) => void): void {
+    apply(this.#preset, { color: this.#color, style: this.#style });
+    this.close();
+  }
 
   /** Opens the border controls next to the toolbar button. */
   public open(anchor: HTMLElement, apply: (preset: SheetBorderPreset, stroke: SheetBorderStroke) => void): void {
@@ -76,8 +83,8 @@ export class WebCellBorderMenu {
       button.dataset['borderPreset'] = item.preset;
       button.innerHTML = item.icon ?? presetIcon(item.segments);
       button.addEventListener('click', () => {
-        apply(item.preset, { color: this.#color, style: this.#style });
-        this.close();
+        this.#preset = item.preset;
+        this.applyCurrent(apply);
       });
       grid.appendChild(button);
     }

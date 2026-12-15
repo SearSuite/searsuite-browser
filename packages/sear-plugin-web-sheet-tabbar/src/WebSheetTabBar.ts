@@ -112,29 +112,30 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
           input.dataset['sheetId'] = sheet.id;
           input.setAttribute('aria-label', `Rename sheet ${sheet.name}`);
           input.value = sheet.name;
-          const cancel = () => {
-            if (input.isConnected) { input.replaceWith(tab); tab.focus(); }
+          const restoreTab = (blur?: FocusEvent) => {
+            if (!input.isConnected) return;
+            input.removeEventListener('blur', restoreTab);
+            input.replaceWith(tab);
+            if (!blur) tab.focus();
           };
           input.addEventListener('input', () => input.setCustomValidity(''));
           input.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') { event.stopPropagation(); cancel(); return; }
+            if (event.key === 'Escape') { event.stopPropagation(); restoreTab(); return; }
             if (event.key !== 'Enter') return;
             event.preventDefault();
             event.stopPropagation();
             const error = this.#model?.onRenameSheet?.(sheet.id, input.value);
             if (error) { input.setCustomValidity(error); input.reportValidity(); }
-            else cancel();
+            else restoreTab();
           });
-          input.addEventListener('blur', () => {
-            if (input.isConnected) input.replaceWith(tab);
-          });
+          input.addEventListener('blur', restoreTab);
           tab.replaceWith(input);
           input.focus();
           input.select();
         };
         tab.addEventListener('dblclick', beginRename);
         tab.addEventListener('keydown', (event) => {
-          if (event.key === 'F2') { event.preventDefault(); beginRename(); }
+          if (event.key === 'F2') { event.preventDefault(); event.stopPropagation(); beginRename(); }
         });
         tab.addEventListener('contextmenu', (event) => {
           event.preventDefault();

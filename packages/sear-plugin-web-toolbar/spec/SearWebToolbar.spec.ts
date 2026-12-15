@@ -1,3 +1,9 @@
+import {
+  HideSheetRowsCommand,
+  HideSheetColumnsCommand,
+  UnhideSheetRowsCommand,
+  UnhideSheetColumnsCommand,
+} from '@searsuite/sear-plugin-resize';
 import type { SearCoreSheet } from '@searsuite/sear-assembly-core';
 import {
   BoldTextStyleKey,
@@ -6,6 +12,11 @@ import {
   StrikethroughTextStyleKey,
 } from '@searsuite/sear-assembly-doc';
 import type { Platform } from '@searsuite/sear-foundation-platform';
+import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
+import { InsertCheckboxesCommand, ReadCheckboxRangeQuery } from '@searsuite/sear-plugin-checkbox';
+import { DropdownPickerRequest, ReadDropdownCellQuery } from '@searsuite/sear-plugin-dropdown';
+import { ReadDataValidationRulesQuery } from '@searsuite/sear-plugin-data-validation';
 import {
   LocalActionCommand,
   PipelineExecutionCommand,
@@ -62,8 +73,13 @@ import {
 import { CellFormats, CellType, type CellFormat } from '@searsuite/sear-domain-cell-types';
 import {
   AdjustRangeCellFormatDecimalPlacesCommand,
+  ReadRangeCellProtectionQuery,
   ReadSheetCellFormatQuery,
+  SetRangeCellProtectionCommand,
   SetRangeCellFormatCommand,
+  SetRangeTextWrapCommand,
+  SetRangeTextIndentCommand,
+  ReadSheetCellTextStyleQuery,
   type SheetAdjustRangeCellFormatDecimalsInput,
   type SheetSetRangeCellFormatInput,
 } from '@searsuite/sear-plugin-cell-format';
@@ -74,6 +90,7 @@ import {
   UndoSheetCommand,
 } from '@searsuite/sear-plugin-history';
 import {
+  GetActiveCell,
   GetSelection,
   GetSelections,
   SelectRangeCommand,
@@ -106,6 +123,7 @@ import {
   type SheetEmbeddedInlineStyleState,
 } from '@searsuite/sear-sheet-editor-contract';
 import { HeadlessToolbar, SearWebToolbar } from '../src';
+import { CellNumberFormatDialog } from '../src/CellNumberFormatDialog';
 import { createReplicaToolbar, createReplicaToolbarForTesting, SheetToolbarControlId } from '../src/ReplicaToolbar';
 
 function disabledInlineStyleState(): SheetEmbeddedInlineStyleState {
@@ -160,6 +178,223 @@ describe('SearWebToolbar', () => {
   afterEach(() => {
     document.body.replaceChildren();
     document.head.replaceChildren();
+  });
+
+  it('BUGS-88 displays distinct formatting panels and applies alignment and protection options', () => {
+    const dialog = new CellNumberFormatDialog();
+    const onApply = jest.fn(), onApplyWrap = jest.fn(), onApplyIndent = jest.fn();
+    const protection = { currentProtection: { locked: true, hidden: false }, onApplyProtection: jest.fn() };
+    dialog.open({
+      currentFormat: null,
+      onApply,
+      sections: {
+        ...protection,
+        textStyleEnabled: true,
+        onApplyAlignment: jest.fn(), onApplyVerticalAlignment: jest.fn(), onApplyTextStyle: jest.fn(),
+        onApplyBorder: jest.fn(), onApplyFill: jest.fn(), onApplyWrap, onApplyIndent,
+      },
+    });
+    try {
+      const root = document.querySelector<HTMLDialogElement>('.sear-number-format-dialog')!;
+      const numberPanel = root.querySelector<HTMLElement>('.sear-number-format-dialog__body')!;
+      const panel = root.querySelector<HTMLElement>('[role="tabpanel"]')!;
+      for (const [name, text] of [
+        ['Font', 'Font size'], ['Border', 'Border style'], ['Fill', 'Fill color'],
+        ['Protection', 'Hidden'], ['Alignment', 'Wrap text'],
+      ]) {
+        const tab = Array.from(root.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((item) => item.textContent === name)!;
+        tab.click();
+        expect(tab.getAttribute('aria-selected')).toBe('true');
+        expect(numberPanel.hidden).toBe(true);
+        expect(panel.hidden).toBe(false);
+        expect(panel.textContent).toContain(text);
+        if (name === 'Protection') {
+          const [locked, hidden] = Array.from(panel.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+          expect(locked?.checked).toBe(true);
+          expect(hidden?.checked).toBe(false);
+          hidden!.click();
+        }
+      }
+      panel.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+      const indent = panel.querySelector<HTMLInputElement>('input[type="number"]')!;
+      const ok = root.querySelector<HTMLButtonElement>('.sear-number-format-dialog__button.is-primary')!;
+      indent.value = '16';
+      indent.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(ok.disabled).toBe(true);
+      indent.value = '2';
+      indent.dispatchEvent(new Event('input', { bubbles: true }));
+      ok.click();
+      expect(onApplyIndent).toHaveBeenCalledWith(2);
+      expect(onApplyWrap).toHaveBeenCalledWith(true);
+      expect(protection.onApplyProtection).toHaveBeenCalledWith({ hidden: true });
+      expect(onApply).not.toHaveBeenCalled();
+    } finally {
+      dialog.destroy();
+    }
+  });
+
+  it('BUGS-88 opens Protection from Format Cells and updates only the chosen setting across the selection', () => {
+    const core = createCore();
+    const surface = document.createElement('div');
+    const host = document.createElement('div');
+    document.body.append(surface, host);
+    Object.assign(core, { renderEngine: { renderContext: { getRoot: () => surface } } });
+    const commands = createCommands(core);
+    const queries = createQueries(core);
+    const apply = jest.fn();
+    const ranges = [
+      { start: [0, 0] as const, end: [1, 1] as const },
+      { start: [2, 2] as const, end: [2, 2] as const },
+    ];
+    queries.register(GetSelections, () => ranges);
+    queries.register(ReadSheetCellFormatQuery, () => ({ shape: [3, 3] as [number, number], getItem: () => null }));
+    queries.register(IsCellEditingQuery, () => false);
+    queries.register(ReadRangeCellProtectionQuery, () => ({ locked: null, hidden: false }));
+    commands.register(SetRangeCellProtectionCommand, (input) => {
+      apply(input);
+      return new LocalActionCommand(SetRangeCellProtectionCommand.id, () => {});
+    });
+    const toolbar = createToolbar(core, new BrowserPlatform(), new FakeSheetEmbeddedEditor(), commands, undefined, queries);
+    toolbar.mount(host);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', ctrlKey: true, cancelable: true }));
+      const dialog = document.querySelector<HTMLDialogElement>('[aria-label="Format cells"]')!;
+      const tab = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+        .find((item) => item.textContent === 'Protection')!;
+      tab.click();
+      const [locked, hidden] = Array.from(dialog.querySelectorAll<HTMLInputElement>('[role="tabpanel"] input'));
+      expect(locked.indeterminate).toBe(true);
+      hidden.click();
+      dialog.querySelector<HTMLButtonElement>('.sear-number-format-dialog__button.is-primary')!.click();
+      expect(apply).toHaveBeenCalledWith({
+        ranges: ranges.map(({ start, end }) => ({ anchor: start, focus: end })),
+        protection: { hidden: true },
+      });
+    } finally {
+      toolbar.destroy();
+    }
+  });
+
+  it('BUGS-79 exposes checkbox insertion and dropdown configuration from the toolbar', () => {
+    const platform = new BrowserPlatform();
+    const observations = new ObservationRegistry(platform);
+    const surface = document.createElement('div');
+    const host = document.createElement('div');
+    document.body.append(surface, host);
+    const core = createCore();
+    Object.assign(core, { renderEngine: { renderContext: { getRoot: () => surface } } });
+    const commands = createCommands(core);
+    const queries = createQueries(core, { start: [1, 3], end: [1, 3] });
+    queries.register(GetActiveCell, () => [1, 3] as const);
+    const insert = jest.fn();
+    commands.register(InsertCheckboxesCommand, (input) => {
+      insert(input);
+      return new LocalActionCommand(InsertCheckboxesCommand.id, () => {});
+    });
+    queries.register(ReadCheckboxRangeQuery, () => ({ count: 0, checked: 0, unchecked: 0, mixed: false }));
+    queries.register(ReadDropdownCellQuery, () => null);
+    queries.register(ReadDataValidationRulesQuery, () => []);
+    observations.register(DropdownPickerRequest, { subscribe: () => () => {} });
+    const toolbar = new SearWebToolbar(
+      core, platform, new FakeSheetEmbeddedEditor(), new InMemorySheetClipboard(),
+      { confirm: async () => true, destroy: () => {} }, commands, undefined, queries, observations,
+    );
+    try {
+      toolbar.mount(host);
+      host.querySelector<HTMLButtonElement>('[data-testid="toolbar-checkbox"]')!.click();
+      const checkbox = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Checkbox settings"]')!;
+      const insertButton = Array.from(checkbox.querySelectorAll('button')).find((button) => button.textContent === 'Insert checkboxes');
+      insertButton!.click();
+      expect(insert).toHaveBeenCalledWith({ anchor: [1, 3], focus: [1, 3], replaceExisting: false });
+      host.querySelector<HTMLButtonElement>('[data-testid="toolbar-dropdown"]')!.click();
+      const dropdown = document.querySelector('[aria-label="Data validation settings"]')?.closest('[role="dialog"]');
+      expect(dropdown?.textContent).toContain('Dropdown');
+    } finally {
+      toolbar.destroy();
+      observations.destroy();
+    }
+  });
+
+  it.each(['rows', 'columns'] as const)('BUGS-85 exposes hiding and unhiding selected %s in the header menu', (axis) => {
+    const platform = createPlatform(), core = createCore();
+    const surface = document.createElement('div'); document.body.append(surface);
+    Object.assign(core, {
+      configEngine: { getDefaultConfig: () => ({ sheetOffsetX: 50, sheetOffsetY: 24 }) },
+      renderEngine: { renderContext: { getRoot: () => surface }, scrollManager: { getState: () => ({ x: 0, y: 0 }) } },
+    });
+    type DimensionStub = {
+      getRightBoundaryColIndexByDimension: (position: number) => number;
+      someStoredInRange: jest.Mock;
+    };
+    const rows = core.getDataEngine().readDataViewField(SheetDataFieldNamespace, SheetRowSizesFieldKey) as DimensionStub;
+    const columns = core.getDataEngine().readDataViewField(SheetDataFieldNamespace, SheetColumnSizesFieldKey) as DimensionStub;
+    rows.getRightBoundaryColIndexByDimension = (position) => Math.floor(position / 24);
+    columns.getRightBoundaryColIndexByDimension = (position) => Math.floor(position / 80);
+    const queries = new SheetQueryRegistry();
+    queries.register(GetSelection, () => ({ start: [0, 0] as const, end: [2, 2] as const }));
+    const commands = createCommands(core);
+    const dispatched = jest.spyOn(commands, 'run');
+    const hideCommand = axis === 'rows' ? HideSheetRowsCommand : HideSheetColumnsCommand;
+    const unhideCommand = axis === 'rows' ? UnhideSheetRowsCommand : UnhideSheetColumnsCommand;
+    commands.register(SelectRangeCommand, () => new LocalActionCommand(SelectRangeCommand.id, () => {}));
+    const toolbar = createToolbar(core, platform, new FakeSheetEmbeddedEditor(), commands, undefined, queries);
+    const host = document.createElement('div'); document.body.append(host); toolbar.mount(host);
+    try {
+      const binding = platform.addEventListener.mock.calls.find(([target, type]) => target === surface && type === 'contextmenu')!;
+      const openMenu = () => (binding[2] as (event: Event) => void)(new MouseEvent('contextmenu', {
+        clientX: axis === 'rows' ? 10 : 60, clientY: axis === 'rows' ? 50 : 10, cancelable: true,
+      }));
+      const item = (label: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('.sear-sheet-context-menu [role="menuitem"]'))
+        .find((button) => button.textContent === `${label} ${axis}`);
+      openMenu();
+      expect(item('Unhide')).toBeUndefined();
+      expect(item('Hide')).toBeDefined();
+      item('Hide')!.click();
+      expect(dispatched).toHaveBeenCalledWith(hideCommand, { index: 0, count: 3 });
+      (axis === 'rows' ? rows : columns).someStoredInRange.mockReturnValue(true);
+      openMenu();
+      expect(item('Unhide')).toBeDefined();
+      item('Unhide')!.click();
+      expect(dispatched).toHaveBeenCalledWith(unhideCommand, { index: 0, count: 3 });
+    } finally { toolbar.destroy(); }
+  });
+
+  it('BUGS-94 enables wrapping and both indent controls for all selected ranges', () => {
+    const core = createCore();
+    const commands = createCommands(core);
+    const inputs: unknown[] = [];
+    commands.register(SetRangeTextWrapCommand, (input) => {
+      inputs.push(input);
+      return new LocalActionCommand(SetRangeTextWrapCommand.id, () => {});
+    });
+    commands.register(SetRangeTextIndentCommand, (input) => {
+      inputs.push(input);
+      return new LocalActionCommand(SetRangeTextIndentCommand.id, () => {});
+    });
+    const queries = new SheetQueryRegistry();
+    queries.register(GetSelection, () => ({ start: [1, 1] as const, end: [2, 1] as const }));
+    queries.register(GetSelections, () => [
+      { start: [1, 1] as const, end: [2, 1] as const },
+      { start: [4, 3] as const, end: [4, 3] as const },
+    ]);
+    const toolbar = createToolbar(core, createPlatform(), new FakeSheetEmbeddedEditor(), commands, undefined, queries);
+    const host = document.createElement('div'); document.body.append(host);
+    toolbar.mount(host);
+    try {
+      const wrap = host.querySelector<HTMLButtonElement>('[data-testid="toolbar-wrap"]')!;
+      expect(wrap.disabled).toBe(false);
+      wrap.click();
+      for (const operation of ['increase', 'decrease']) {
+        const indent = host.querySelector<HTMLButtonElement>(`[data-testid="toolbar-${operation}-indent"]`)!;
+        expect(indent.disabled).toBe(false);
+        indent.click();
+      }
+      expect(inputs).toEqual([
+        { ranges: [{ anchor: [1, 1], focus: [2, 1], wrap: true }, { anchor: [4, 3], focus: [4, 3], wrap: true }] },
+        { ranges: [{ anchor: [1, 1], focus: [2, 1], indent: 'increase' }, { anchor: [4, 3], focus: [4, 3], indent: 'increase' }] },
+        { ranges: [{ anchor: [1, 1], focus: [2, 1], indent: 'decrease' }, { anchor: [4, 3], focus: [4, 3], indent: 'decrease' }] },
+      ]);
+    } finally { toolbar.destroy(); }
   });
 
   it('BUG-471 prompts for a cell when freezing without a selection, then opens the menu after selection', () => {
@@ -555,7 +790,7 @@ describe('SearWebToolbar', () => {
     }
   });
 
-  it('BUG-583 enables grid text style controls and routes buttons and shortcuts to the range command', () => {
+  it.each([CellType.String, CellType.Number, CellType.Formula, 'blank'] as const)('BUGS-93 enables grid text styles for %s and routes buttons and shortcuts to the range command', (kind) => {
     const platform = createPlatform();
     const core = createCore();
     const commands = createCommands(core);
@@ -574,8 +809,9 @@ describe('SearWebToolbar', () => {
     queries.register(IsCellEditingQuery, () => false);
     queries.register(ReadSheetCellDataQuery, () => ({
       shape: [3, 3],
-      getItem: () => ({ type: CellType.String, value: 'apple' }),
+      getItem: () => kind === 'blank' ? null : kind === CellType.Formula ? { type: CellType.Formula, formula: '=1+1' } : kind === CellType.Number ? { type: CellType.Number, value: 42 } : { type: CellType.String, value: 'apple' },
     }));
+    queries.register(ReadSheetCellTextStyleQuery, () => ({ shape: [3, 3] as const, getItem: () => null }));
     const embeddedEditor = Object.assign(new FakeSheetEmbeddedEditor(), {
       formatting: {
         capture: () => ({ bold: false, fontFamily: 'Georgia' }),
@@ -639,11 +875,13 @@ describe('SearWebToolbar', () => {
       shape: [1, 3],
       getDefaultValue: jest.fn(() => 24),
       getItem: jest.fn(() => 24),
+      someStoredInRange: jest.fn(() => false),
     };
     const columnSizes = {
       shape: [1, 3],
       getDefaultValue: jest.fn(() => 80),
       getItem: jest.fn(() => 80),
+      someStoredInRange: jest.fn(() => false),
     };
     const hiddenSizes = {
       getItem: jest.fn(() => null),
@@ -1140,7 +1378,16 @@ describe('SearWebToolbar', () => {
     toolbar.mount(target);
     const button = target.querySelector<HTMLButtonElement>('[data-testid="border-set"]')!;
     expect(button.disabled).toBe(false);
-    button.click();
+    const primary = button.querySelector<HTMLElement>('.wd3-toolbar-split-left')!;
+    const arrow = button.querySelector<HTMLElement>('.wd3-toolbar-split-btn-arrow')!;
+    primary.click();
+    expect(received).toEqual([{ borders: [{
+      anchor: [0, 0], focus: [1, 1], preset: SheetBorderPreset.All,
+      stroke: { color: '#000000', style: SheetBorderLineStyle.Thin },
+    }] }]);
+    expect(document.querySelector('.sear-cell-border-menu')).toBeNull();
+    received.length = 0;
+    arrow.click();
     const color = document.querySelector<HTMLInputElement>('[aria-label="Border color"]')!;
     color.value = '#ff0000';
     color.dispatchEvent(new Event('input'));
@@ -1158,11 +1405,13 @@ describe('SearWebToolbar', () => {
       }] },
     ]);
     expect(document.querySelector('.sear-cell-border-menu')).toBeNull();
-    button.click();
+    arrow.click();
     expect(document.querySelector<HTMLInputElement>('[aria-label="Border color"]')!.value).toBe('#ff0000');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(document.querySelector('.sear-cell-border-menu')).toBeNull();
-    button.click();
+    primary.click();
+    expect(received[1]).toEqual(received[0]);
+    arrow.click();
     toolbar.destroy();
     expect(document.querySelector('.sear-cell-border-menu')).toBeNull();
   });

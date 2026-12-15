@@ -244,6 +244,8 @@ export class WebCellHighlightDialog {
           first?.reportValidity();
           return;
         }
+        const fillStyle = style.getValue();
+        if (!fillStyle) return;
         if (editing) {
           const parsed = range ? parseRange(range.value) : null;
           if (!parsed) {
@@ -261,14 +263,14 @@ export class WebCellHighlightDialog {
             id: editing.rule.id,
             ...parsed,
             condition,
-            style: style.getValue(),
+            style: fillStyle,
           });
           this.destroy();
           onCancel?.();
           return;
         }
         for (const selection of selections)
-          this.#commands.run(AddCellHighlightRuleCommand, { ...selection, condition, style: style.getValue() });
+          this.#commands.run(AddCellHighlightRuleCommand, { ...selection, condition, style: fillStyle });
         this.destroy();
       },
       onCancel
@@ -444,7 +446,7 @@ export class WebCellHighlightDialog {
 
   #createStylePicker(selected: CellHighlightStyle = CellHighlightStyle.RedFill): {
     element: HTMLElement;
-    getValue: () => CellHighlightStyle;
+    getValue: () => CellHighlightStyle | null;
   } {
     const fieldset = document.createElement('fieldset');
     fieldset.className = 'sear-cell-highlight-styles';
@@ -466,9 +468,25 @@ export class WebCellHighlightDialog {
       option.append(input, swatch, text);
       fieldset.appendChild(option);
     }
+    const validation = document.createElement('p');
+    validation.setAttribute('role', 'alert');
+    validation.hidden = true;
+    fieldset.appendChild(validation);
+    fieldset.addEventListener('change', () => {
+      validation.textContent = '';
+      validation.hidden = true;
+    });
     return {
       element: fieldset,
-      getValue: () => fieldset.querySelector<HTMLInputElement>('input:checked')!.value as CellHighlightStyle,
+      getValue: () => {
+        const checked = fieldset.querySelector<HTMLInputElement>('input:checked');
+        const selectedStyle = checked?.value as CellHighlightStyle | undefined;
+        if (selectedStyle && Object.values(CellHighlightStyle).includes(selectedStyle)) return selectedStyle;
+        validation.textContent = 'Choose a fill style.';
+        validation.hidden = false;
+        fieldset.querySelector<HTMLInputElement>('input')?.focus();
+        return null;
+      },
     };
   }
 

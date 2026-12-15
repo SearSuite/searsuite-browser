@@ -144,6 +144,21 @@ describe("WebKeyboardRouter", () => {
     }
   });
 
+  it("BUGS-62 routes Ctrl Shift semicolon as time and preserves native text input", () => {
+    const target = document.createElement("div");
+    const router = new WebKeyboardRouter(target);
+    const onInsertCurrentTime = jest.fn(() => true);
+    router.subscribe({ onInsertCurrentTime });
+    router.startListener();
+    try {
+      expect(dispatchKey(target, { key: ":", code: "Semicolon", ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+      expect(onInsertCurrentTime).toHaveBeenCalledTimes(1);
+      const input = document.createElement("input"); target.append(input);
+      expect(dispatchKey(input, { key: ":", code: "Semicolon", ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(false);
+      expect(onInsertCurrentTime).toHaveBeenCalledTimes(1);
+    } finally { router.stopListener(); }
+  });
+
   it("BUG-894 routes fill shortcuts only from the grid", () => {
     const target = document.createElement("div");
     document.body.append(target);
