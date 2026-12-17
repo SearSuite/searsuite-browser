@@ -9,7 +9,8 @@ import { CursorToken } from '@searsuite/sear-render-cursor';
 @Injectable()
 export class WebCursorEngine extends CursorEngine {
   #hostElement: HTMLElement | SVGElement | null = null;
-  #lastToken: CursorToken = CursorToken.Default;
+  #lastToken: CursorToken | null = null;
+  #previousCursor = '';
   #overrideToken: CursorToken | null = null;
 
   /** Token → CSS cursor value map; extendable via registerToken(). */
@@ -37,7 +38,11 @@ export class WebCursorEngine extends CursorEngine {
 
   /** Attaches this adapter to its host surface. */
   mount(target: unknown): void {
+    if (this.#hostElement === target) return;
+    if (this.#hostElement) this.unmount();
     this.#hostElement = target as HTMLElement | SVGElement;
+    this.#previousCursor = this.#hostElement.style.cursor;
+    this.#lastToken = null;
   }
 
   /** Applies a transaction to WebCursorEngine state. */
@@ -58,8 +63,10 @@ export class WebCursorEngine extends CursorEngine {
 
   /** Detaches this adapter from its host surface. */
   unmount(): void {
-    if (this.#hostElement) this.#hostElement.style.cursor = '';
+    if (this.#hostElement) this.#hostElement.style.cursor = this.#previousCursor;
     this.#hostElement = null;
+    this.#lastToken = null;
+    this.#overrideToken = null;
   }
 }
 

@@ -73,6 +73,22 @@ describe('WebCursorEngine', () => {
     engine.apply(CursorToken.Text);
   });
 
+  it('restores the surrounding host cursor and reapplies the same token on reentry', () => {
+    const target = document.createElement('div');
+    target.style.cursor = 'text';
+    const engine = new WebCursorEngine();
+    engine.mount(target);
+    engine.apply(CursorToken.Cell);
+    expect(target.style.cursor).toContain('url(');
+    engine.unmount();
+    expect(target.style.cursor).toBe('text');
+    engine.mount(target);
+    engine.apply(CursorToken.Cell);
+    expect(target.style.cursor).toContain('url(');
+    engine.unmount();
+    expect(target.style.cursor).toBe('text');
+  });
+
   it('unmounts gracefully even if already unmounted', () => {
     const engine = new WebCursorEngine();
     expect(() => engine.unmount()).not.toThrow();
