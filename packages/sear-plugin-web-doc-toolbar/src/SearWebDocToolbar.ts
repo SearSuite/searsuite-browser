@@ -1,9 +1,5 @@
-import {
-  DocInlineStyleObservation,
-  FocusDocCommand,
-  type DocEditor,
-  type DocInlineStyleState,
-} from "@searsuite/sear-assembly-setup";
+import type { InlineStyleState } from '@searsuite/sear-domain-doc';
+import { DocInlineStyleObservation, FocusDocCommand, type DocEditor } from "@searsuite/sear-assembly-setup";
 import {
   DocParagraphStyleObservation,
   DocHistoryStatusObservation,
@@ -47,7 +43,7 @@ export class SearWebDocToolbar extends SearToolbar {
   #root: HTMLElement | null = null;
   #style: HTMLStyleElement | null = null;
   readonly #unsubscribers: (() => void)[] = [];
-  readonly #observers: ((state: DocInlineStyleState) => void)[] = [];
+  readonly #observers: ((state: InlineStyleState) => void)[] = [];
 
   public constructor(editor: Host) {
     super();

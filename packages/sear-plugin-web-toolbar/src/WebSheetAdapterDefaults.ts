@@ -4,16 +4,14 @@ import {
   WebUserInteractionService,
   WebXmlDocumentParser,
   WebXmlXPathEngine,
-  createWebTextShaperContext,
-  WebTextShaper,
+  createWebTextShaper,
 } from '@searsuite/sear-browser-adapters';
-import { type RenderContext } from '@searsuite/sear-render-context';
 import { WebSheetClipboard } from './WebSheetClipboard';
 
 /** Web implementations supplied by a Sheet host at its composition root. */
 export const WebSheetAdapterDefaults = {
   fileDownload: WebFileDownload,
-  createTextShaper: (context: RenderContext) => new WebTextShaper(createWebTextShaperContext(context)),
+  createTextShaper: createWebTextShaper,
   clipboard: WebSheetClipboard,
   userInteraction: WebUserInteractionService,
   xmlDocumentParser: WebXmlDocumentParser,

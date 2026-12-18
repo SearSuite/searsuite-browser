@@ -1,25 +1,13 @@
+import type { PositionedRangeRule } from '@searsuite/sear-domain-matrix';
+import { parseConditionalRuleRange } from './parseConditionalRuleRange';
+import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { type Platform } from '@searsuite/sear-foundation-platform';
 import { type IFormulaParser } from '@searsuite/sear-domain-formula-engine';
 import { FormulaParser } from '@searsuite/sear-domain-formula-engine-ts';
 import { WebControlEventScope } from './WebControlEventScope';
 import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
-import {
-  ClearDataValidationRulesCommand,
-  DataValidationDropdownMode,
-  DataValidationInputPolicy,
-  DataValidationKind,
-  DataValidationOperator,
-  DataValidationTextMode,
-  hasIntegerSolution,
-  parseDataValidationDate,
-  ReadDataValidationRulesQuery,
-  RemoveDataValidationRuleCommand,
-  SetDataValidationRuleCommand,
-  type DataValidationCondition,
-  type DataValidationRule,
-  type PositionedDataValidationRule,
-} from '@searsuite/sear-plugin-data-validation';
+import { ClearDataValidationRulesCommand, DataValidationDropdownMode, DataValidationInputPolicy, DataValidationKind, DataValidationOperator, DataValidationTextMode, hasIntegerSolution, parseDataValidationDate, ReadDataValidationRulesQuery, RemoveDataValidationRuleCommand, SetDataValidationRuleCommand, type DataValidationCondition, type DataValidationRule } from '@searsuite/sear-plugin-data-validation';
 
 type Selection = { anchor: [number, number]; focus: [number, number] };
 
@@ -102,7 +90,7 @@ export class WebDataValidationDialog {
 
   public openCreate(
     initialKind: DataValidationKind = DataValidationKind.Dropdown,
-    existing?: PositionedDataValidationRule,
+    existing?: PositionedRangeRule<DataValidationRule>,
     onCancel?: () => void
   ): void {
     const selections = existing ? [] : this.#getSelections();
@@ -255,7 +243,7 @@ export class WebDataValidationDialog {
     const save = button('OK');
     save.dataset['role'] = 'confirm';
     this.#controls.listen(save, 'click', () => {
-      const parsed = range.value.split(',').map((part) => parseRange(part.trim()));
+      const parsed = range.value.split(',').map((part) => parseConditionalRuleRange(part.trim()));
       if (!parsed.length || parsed.some((part) => !part)) {
         range.setCustomValidity('Enter a valid cell range.');
         range.reportValidity();
@@ -341,7 +329,7 @@ export class WebDataValidationDialog {
       this.#controls.release(list);
       list.replaceChildren();
       const selection = this.#getSelection();
-      const bounds = selection && parseRange(formatRange(selection.anchor, selection.focus));
+      const bounds = selection && parseConditionalRuleRange(formatRange(selection.anchor, selection.focus));
       const rules = this.#queries
         .run(ReadDataValidationRulesQuery, void 0)
         .filter(
@@ -568,7 +556,7 @@ export class WebDataValidationDialog {
     );
     updateSource();
     return () => {
-      const sourceRange = source.value === 'range' ? parseRange(reference.value) : null;
+      const sourceRange = source.value === 'range' ? parseConditionalRuleRange(reference.value) : null;
       if (source.value === 'range' && !sourceRange) {
         reference.setCustomValidity('Enter a valid reference range.');
         reference.reportValidity();
@@ -876,31 +864,9 @@ function field(label: string, control: HTMLElement): HTMLLabelElement {
   wrapper.append(title, control);
   return wrapper;
 }
-function columnName(column: number): string {
-  let value = column + 1;
-  let result = '';
-  while (value > 0) {
-    value -= 1;
-    result = String.fromCharCode(65 + (value % 26)) + result;
-    value = Math.floor(value / 26);
-  }
-  return result;
-}
 function formatRange(anchor: readonly [number, number], focus: readonly [number, number]): string {
   return (
-    `${columnName(Math.min(anchor[1], focus[1]))}${Math.min(anchor[0], focus[0]) + 1}:` +
-    `${columnName(Math.max(anchor[1], focus[1]))}${Math.max(anchor[0], focus[0]) + 1}`
+    `${columnIndexToLabel(Math.min(anchor[1], focus[1]))}${Math.min(anchor[0], focus[0]) + 1}:` +
+    `${columnIndexToLabel(Math.max(anchor[1], focus[1]))}${Math.max(anchor[0], focus[0]) + 1}`
   );
-}
-function parseRange(value: string): Selection | null {
-  const match = /^([A-Z]+)([1-9]\d*)(?::([A-Z]+)([1-9]\d*))?$/i.exec(value.trim());
-  if (!match) return null;
-  const column = (letters: string) =>
-    [...letters.toUpperCase()].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1;
-  const first: [number, number] = [Number(match[2]) - 1, column(match[1]!)];
-  const last: [number, number] = [Number(match[4] ?? match[2]) - 1, column(match[3] ?? match[1]!)];
-  return {
-    anchor: [Math.min(first[0], last[0]), Math.min(first[1], last[1])],
-    focus: [Math.max(first[0], last[0]), Math.max(first[1], last[1])],
-  };
 }

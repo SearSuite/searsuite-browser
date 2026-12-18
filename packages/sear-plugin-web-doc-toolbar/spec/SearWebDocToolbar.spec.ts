@@ -1,8 +1,5 @@
-import {
-  DocInlineStyleObservation,
-  type DocEditor,
-  type DocInlineStyleState,
-} from "@searsuite/sear-assembly-setup";
+import type { InlineStyleState } from '@searsuite/sear-domain-doc';
+import { DocInlineStyleObservation, type DocEditor } from "@searsuite/sear-assembly-setup";
 import {
   InsertDocTableCommand,
   DocHistoryStatusObservation,
@@ -48,17 +45,17 @@ describe("SearWebDocToolbar", () => {
 
   function createEditor(
     commands: DocCommandBus,
-    state: DocInlineStyleState = enabledInlineStyles()
+    state: InlineStyleState = enabledInlineStyles()
   ): Pick<DocEditor, "commands" | "observations"> {
     return createObservableEditor(commands, state).editor;
   }
 
   function createObservableEditor(
     commands: DocCommandBus,
-    initialState: DocInlineStyleState = enabledInlineStyles()
+    initialState: InlineStyleState = enabledInlineStyles()
   ): {
     editor: Pick<DocEditor, "commands" | "observations">;
-    publish(state: DocInlineStyleState): void;
+    publish(state: InlineStyleState): void;
   } {
     const observations = new ObservationRegistry();
     observations.register(DocHistoryStatusObservation, {
@@ -66,7 +63,7 @@ describe("SearWebDocToolbar", () => {
       subscribe: () => () => {},
     });
     let state = initialState;
-    const listeners = new Set<(nextState: DocInlineStyleState) => void>();
+    const listeners = new Set<(nextState: InlineStyleState) => void>();
     observations.register(DocInlineStyleObservation, {
       getSnapshot: () => state,
       subscribe: (listener) => {
@@ -83,7 +80,7 @@ describe("SearWebDocToolbar", () => {
     };
   }
 
-  function enabledInlineStyles(): DocInlineStyleState {
+  function enabledInlineStyles(): InlineStyleState {
     const status = { enabled: true, active: false, value: null } as const;
     return {
       bold: status,

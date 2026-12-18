@@ -1,3 +1,4 @@
+import type { InlineStyleState } from '@searsuite/sear-domain-doc';
 import {
   HideSheetRowsCommand,
   HideSheetColumnsCommand,
@@ -102,13 +103,7 @@ import {
   SheetCellMergeConfirmationError,
   ToggleMergeCellsCommand,
 } from '@searsuite/sear-plugin-cell-merge';
-import {
-  SheetEmbeddedEditor,
-  SheetEmbeddedEditHistoryObservation,
-  SheetEmbeddedInlineStyleObservation,
-  type SheetEmbeddedEditHistoryState,
-  type SheetEmbeddedInlineStyleState,
-} from '@searsuite/sear-sheet-editor-contract';
+import { SheetEmbeddedEditor, SheetEmbeddedEditHistoryObservation, SheetEmbeddedInlineStyleObservation, type SheetEmbeddedEditHistoryState } from '@searsuite/sear-sheet-editor-contract';
 import {
   ReadSheetCellDataQuery,
   readSheetColumnSizes,
@@ -221,7 +216,7 @@ export class SearWebToolbar extends SearToolbar {
   #contextMenuPriorSelection: { anchor: [number, number]; focus: [number, number] } | null | undefined;
   #disposeGridStyleShortcut: (() => void) | null = null;
   /** Latest inline-style state published by the active embedded edit session. */
-  #inlineStyleState: SheetEmbeddedInlineStyleState | null = null;
+  #inlineStyleState: InlineStyleState | null = null;
   /** Command bus used by the web toolbar. */
   readonly #commandBus: SheetCommandBus | null;
   readonly #cellNumberFormatDialog = new CellNumberFormatDialog();
@@ -1243,7 +1238,7 @@ export class SearWebToolbar extends SearToolbar {
     this.#applyInlineStyleState(state);
   }
 
-  #readGridInlineStyleState(): SheetEmbeddedInlineStyleState {
+  #readGridInlineStyleState(): InlineStyleState {
     if (
       !this.#commandBus?.has(SetRangeCellTextStyleCommand) ||
       !this.queries?.has(ReadSheetCellDataQuery) ||
@@ -1274,7 +1269,7 @@ export class SearWebToolbar extends SearToolbar {
     );
   }
 
-  #applyInlineStyleState(state: SheetEmbeddedInlineStyleState): void {
+  #applyInlineStyleState(state: InlineStyleState): void {
     INLINE_STYLE_CONTROLS.forEach((control) => {
       const status = state[control.styleKey] ?? DISABLED_INLINE_STYLE_STATUS;
       if (control.kind === 'value') {
@@ -1291,7 +1286,7 @@ export class SearWebToolbar extends SearToolbar {
 
   #updateInlineStyleValue(
     control: Extract<SheetInlineStyleControl, { readonly kind: 'value' }>,
-    status: SheetEmbeddedInlineStyleState[string]
+    status: InlineStyleState[string]
   ): void {
     const select = this.#toolbarRoot?.querySelector<HTMLButtonElement>(`[data-testid="${control.testId}"]`);
     if (!select) return;
@@ -1305,7 +1300,7 @@ export class SearWebToolbar extends SearToolbar {
     if (value) value.textContent = status.value === null ? control.emptyValueLabel : String(status.value);
   }
 
-  #updateInlineStyleButton(testId: string, status: SheetEmbeddedInlineStyleState[string]): void {
+  #updateInlineStyleButton(testId: string, status: InlineStyleState[string]): void {
     const button = this.#toolbarRoot?.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
     if (!button) return;
     const enabled =
@@ -1318,7 +1313,7 @@ export class SearWebToolbar extends SearToolbar {
     button.setAttribute('aria-pressed', String(enabled && status.active));
   }
 
-  #updateInlineStylePalette(testId: string, status: SheetEmbeddedInlineStyleState[string]): void {
+  #updateInlineStylePalette(testId: string, status: InlineStyleState[string]): void {
     const button = this.#toolbarRoot?.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
     if (!button) return;
     const enabled =
@@ -2238,7 +2233,7 @@ const INLINE_STYLE_CONTROLS = [
   { kind: 'value', testId: 'font-size-select', styleKey: 'fontSize', emptyValueLabel: 'Default' },
   { kind: 'palette', testId: 'font-color', styleKey: 'color' },
 ] as const satisfies readonly SheetInlineStyleControl[];
-const DISABLED_INLINE_STYLE_STATE: SheetEmbeddedInlineStyleState = Object.fromEntries(
+const DISABLED_INLINE_STYLE_STATE: InlineStyleState = Object.fromEntries(
   INLINE_STYLE_CONTROLS.map(({ styleKey }) => [styleKey, DISABLED_INLINE_STYLE_STATUS])
 );
 

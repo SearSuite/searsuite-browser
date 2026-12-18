@@ -8,7 +8,7 @@ All four Browser packages have `0.0.6` available on npm. Application users can f
 
 The [standalone npm examples](examples/npm/README.md) provide Sheet, Workbook and Node.js Headless entries using registry packages. Copy `examples/npm` to an application directory, run `npm install`, then `npm run dev`. Open `/` for Workbook or `/sheet.html` for one Sheet. Run `npm run headless` for Node.
 
-The examples' `src/browser-host.ts` defines an application-owned `createBrowserAdapters(canvas)` helper. It reuses published adapters and keeps environment wiring out of the editor entries; it is not a new package export. Each entry shows toolbar ownership and teardown. The [Quickstart](https://searsuite.com/docs/quickstart/#browser-adapters) embeds the same files.
+The examples' `src/browser-host.ts` defines an application-owned `createBrowserAdapters(canvas)` helper. It reuses published adapters and keeps environment wiring out of the editor entries; it is not a new package export. The host is generated from the shared adapter factory for the pinned npm release using `node scripts/sync-npm-browser-host.mjs`. Each entry shows toolbar ownership and teardown. The [Quickstart](https://searsuite.com/docs/quickstart/#browser-adapters) embeds the same files.
 
 Maintainers can run `pnpm run check:examples:npm` here to install and verify the examples in a fresh temporary consumer, using only npm archives. This check does not build or link sibling source packages.
 

@@ -1,3 +1,4 @@
+import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { type SheetCommandBus } from '@searsuite/sear-assembly-commands';
 import { SetSheetRowsFixedCommand, type FixedRowMatrix } from '@searsuite/sear-plugin-fixed-row';
 import { SetSheetFreezeCommand, type SheetFreezeState } from '@searsuite/sear-plugin-freeze';
@@ -59,11 +60,11 @@ export class WebSheetFreezeMenu {
         () => commands.run(SetSheetFreezeCommand, { rows: row + 1, columns: freeze.columns }));
     else if (allRows) add('rows-limit', 'Cannot freeze all rows', false, () => void 0);
     if (!entireRow || entireColumn)
-      add('columns', allColumns ? 'Cannot freeze all columns' : column === 0 ? 'Freeze first column' : `Freeze through column ${columnName(column)}`, canFreeze && !allColumns,
+      add('columns', allColumns ? 'Cannot freeze all columns' : column === 0 ? 'Freeze first column' : `Freeze through column ${columnIndexToLabel(column)}`, canFreeze && !allColumns,
         () => commands.run(SetSheetFreezeCommand, { rows: freeze.rows, columns: column + 1 }));
     else if (allColumns) add('columns-limit', 'Cannot freeze all columns', false, () => void 0);
     if (!entireRow && !entireColumn)
-      add('both', allRows || allColumns ? 'Cannot freeze through the current row and column' : `Freeze through row ${row + 1} and column ${columnName(column)}`, canFreeze && !allRows && !allColumns,
+      add('both', allRows || allColumns ? 'Cannot freeze through the current row and column' : `Freeze through row ${row + 1} and column ${columnIndexToLabel(column)}`, canFreeze && !allRows && !allColumns,
         () => commands.run(SetSheetFreezeCommand, { rows: row + 1, columns: column + 1 }));
     add('clear', 'Unfreeze rows and columns', canFreeze && (freeze.rows > 0 || freeze.columns > 0),
       () => commands.run(SetSheetFreezeCommand, { rows: 0, columns: 0 }));
@@ -115,15 +116,4 @@ export class WebSheetFreezeMenu {
     this.#root?.remove();
     this.#root = null;
   }
-}
-
-function columnName(index: number): string {
-  let value = index + 1;
-  let name = '';
-  while (value > 0) {
-    value -= 1;
-    name = String.fromCharCode(65 + value % 26) + name;
-    value = Math.floor(value / 26);
-  }
-  return name;
 }

@@ -1,3 +1,4 @@
+import { identityTransform, multiplyTransform, type Matrix } from "./WebRenderTransform";
 import { Injectable } from "@searsuite/sear-foundation-di";
 import { SearError } from "@searsuite/sear-foundation-error";
 import {
@@ -21,7 +22,6 @@ import {
 } from "./webgl/WebGLNativeRenderer";
 import { WebGLTextureCache } from "./webgl/WebGLTextureCache";
 
-type Matrix = readonly [number, number, number, number, number, number];
 type Point = readonly [number, number];
 interface WebGLPath {
   readonly polygons: Point[][];
@@ -376,13 +376,7 @@ export class WebWebGLRenderContext extends RenderContext {
     this.#didDraw(vertices.length > 0);
   }
 
-  override measureText(text: string): {
-    width: number;
-    height: number;
-    fontAscent?: number;
-    fontDescent?: number;
-    fontLineGap?: number;
-  } {
+  override measureText(text: string): ReturnType<RenderContext['measureText']> {
     this.#measureContext.font = this.#state.font;
     const metrics = this.#measureContext.measureText(text);
     const fontAscent =
@@ -547,7 +541,7 @@ export class WebWebGLRenderContext extends RenderContext {
   override translate(x: number, y: number): void {
     this.#state = {
       ...this.#state,
-      transform: multiply(this.#state.transform, [1, 0, 0, 1, x, y]),
+      transform: multiplyTransform(this.#state.transform, [1, 0, 0, 1, x, y]),
     };
   }
   override resetTransform(): void {
@@ -674,21 +668,6 @@ function cloneState(state: WebGLRenderState): WebGLRenderState {
 }
 function emptyPath(): WebGLPath {
   return { polygons: [], rectangles: [] };
-}
-function identityTransform(): Matrix {
-  return [1, 0, 0, 1, 0, 0];
-}
-function multiply(left: Matrix, right: Matrix): Matrix {
-  const [a, b, c, d, e, f] = left;
-  const [na, nb, nc, nd, ne, nf] = right;
-  return [
-    a * na + c * nb,
-    b * na + d * nb,
-    a * nc + c * nd,
-    b * nc + d * nd,
-    a * ne + c * nf + e,
-    b * ne + d * nf + f,
-  ];
 }
 function appendFan(vertices: number[], points: readonly Point[]): void {
   if (points.length < 3) return;

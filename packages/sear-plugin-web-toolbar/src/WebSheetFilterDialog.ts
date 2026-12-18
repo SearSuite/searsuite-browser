@@ -1,3 +1,4 @@
+import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { SearError } from '@searsuite/sear-foundation-error';
 import { type Platform } from '@searsuite/sear-foundation-platform';
@@ -103,7 +104,7 @@ export class WebSheetFilterDialog {
       const value = filter.firstRowIsHeader ? cells?.getItem(filter.range.start[0], index)?.value : null;
       const header = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
       option.value = String(index);
-      option.textContent = header ? `${columnName(index)} · ${header}` : columnName(index);
+      option.textContent = header ? `${columnIndexToLabel(index)} · ${header}` : columnIndexToLabel(index);
       column.append(option);
     }
     const updateColumnLabels = (firstRowIsHeader: boolean) => {
@@ -111,8 +112,8 @@ export class WebSheetFilterDialog {
         const value = firstRowIsHeader ? cells?.getItem(filter.range.start[0], index)?.value : null;
         const headerName = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
         column.options[index - filter.range.start[1]]!.textContent = headerName
-          ? `${columnName(index)} · ${headerName}`
-          : columnName(index);
+          ? `${columnIndexToLabel(index)} · ${headerName}`
+          : columnIndexToLabel(index);
       }
     };
     column.value = String(Math.max(filter.range.start[1], Math.min(selectedColumn, filter.range.end[1])));
@@ -581,15 +582,4 @@ function commandButton(text: string, title: string, command: () => void): HTMLBu
   button.title = title;
   button.addEventListener('click', command);
   return button;
-}
-
-function columnName(column: number): string {
-  let value = column + 1;
-  let result = '';
-  while (value > 0) {
-    value--;
-    result = String.fromCharCode(65 + (value % 26)) + result;
-    value = Math.floor(value / 26);
-  }
-  return result;
 }
