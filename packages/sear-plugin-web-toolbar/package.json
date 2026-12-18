@@ -30,6 +30,7 @@
     "@searsuite/sear-domain-doc": "workspace:*",
     "@searsuite/sear-domain-formula-engine": "workspace:*",
     "@searsuite/sear-domain-formula-engine-ts": "workspace:*",
+    "@searsuite/sear-domain-matrix": "workspace:*",
     "@searsuite/sear-domain-sheet": "workspace:*",
     "@searsuite/sear-foundation-di": "workspace:*",
     "@searsuite/sear-foundation-error": "workspace:*",

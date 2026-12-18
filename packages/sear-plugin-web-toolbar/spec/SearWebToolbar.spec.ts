@@ -1,3 +1,4 @@
+import type { InlineStyleState } from '@searsuite/sear-domain-doc';
 import {
   HideSheetRowsCommand,
   HideSheetColumnsCommand,
@@ -115,18 +116,12 @@ import {
 import { Rect as RectRange } from '@searsuite/sear-foundation-rect';
 import { SetSheetFreezeCommand } from '@searsuite/sear-plugin-freeze';
 import { SetSheetRowsFixedCommand } from '@searsuite/sear-plugin-fixed-row';
-import {
-  FakeSheetEmbeddedEditor,
-  type SheetEmbeddedEditor,
-  SheetEmbeddedEditHistoryObservation,
-  SheetEmbeddedInlineStyleObservation,
-  type SheetEmbeddedInlineStyleState,
-} from '@searsuite/sear-sheet-editor-contract';
+import { FakeSheetEmbeddedEditor, type SheetEmbeddedEditor, SheetEmbeddedEditHistoryObservation, SheetEmbeddedInlineStyleObservation } from '@searsuite/sear-sheet-editor-contract';
 import { HeadlessToolbar, SearWebToolbar } from '../src';
 import { CellNumberFormatDialog } from '../src/CellNumberFormatDialog';
 import { createReplicaToolbar, createReplicaToolbarForTesting, SheetToolbarControlId } from '../src/ReplicaToolbar';
 
-function disabledInlineStyleState(): SheetEmbeddedInlineStyleState {
+function disabledInlineStyleState(): InlineStyleState {
   return {
     bold: { enabled: false, active: false, value: null },
     italic: { enabled: false, active: false, value: null },
@@ -138,7 +133,7 @@ function disabledInlineStyleState(): SheetEmbeddedInlineStyleState {
   };
 }
 
-function enabledInlineStyleState(): SheetEmbeddedInlineStyleState {
+function enabledInlineStyleState(): InlineStyleState {
   return {
     bold: { enabled: true, active: false, value: null },
     italic: { enabled: true, active: false, value: null },
@@ -980,10 +975,10 @@ describe('SearWebToolbar', () => {
     } as unknown as jest.Mocked<Platform>;
   }
 
-  function createEmbeddedEditor(initial: SheetEmbeddedInlineStyleState = disabledInlineStyleState()) {
+  function createEmbeddedEditor(initial: InlineStyleState = disabledInlineStyleState()) {
     const editor = new FakeSheetEmbeddedEditor();
     let state = initial;
-    const listeners = new Set<(next: SheetEmbeddedInlineStyleState) => void>();
+    const listeners = new Set<(next: InlineStyleState) => void>();
     editor.observations.register(SheetEmbeddedInlineStyleObservation, {
       getSnapshot: () => state,
       subscribe(listener) {
@@ -993,7 +988,7 @@ describe('SearWebToolbar', () => {
     });
     return {
       editor,
-      publish(next: SheetEmbeddedInlineStyleState): void {
+      publish(next: InlineStyleState): void {
         state = next;
         listeners.forEach((listener) => listener(next));
       },

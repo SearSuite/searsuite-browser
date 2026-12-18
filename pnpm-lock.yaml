@@ -176,6 +176,9 @@ importers:
       '@searsuite/sear-assembly-plugin':
         specifier: workspace:*
         version: link:../sear-assembly-plugin
+      '@searsuite/sear-domain-cell-types':
+        specifier: workspace:*
+        version: link:../sear-domain-cell-types
       '@searsuite/sear-domain-commands':
         specifier: workspace:*
         version: link:../sear-domain-commands
@@ -188,6 +191,9 @@ importers:
       '@searsuite/sear-domain-ot':
         specifier: workspace:*
         version: link:../sear-domain-ot
+      '@searsuite/sear-domain-sheet':
+        specifier: workspace:*
+        version: link:../sear-domain-sheet
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
@@ -206,6 +212,9 @@ importers:
       '@searsuite/sear-foundation-subscription':
         specifier: workspace:*
         version: link:../sear-foundation-subscription
+      '@searsuite/sear-plugin-cell-merge':
+        specifier: workspace:*
+        version: link:../sear-plugin-cell-merge
 
   ../searsuite/packages/sear-assembly-doc-kernel:
     dependencies:
@@ -368,6 +377,9 @@ importers:
       '@searsuite/sear-domain-matrix':
         specifier: workspace:*
         version: link:../sear-domain-matrix
+      '@searsuite/sear-domain-ot':
+        specifier: workspace:*
+        version: link:../sear-domain-ot
       '@searsuite/sear-domain-sheet':
         specifier: workspace:*
         version: link:../sear-domain-sheet
@@ -533,6 +545,9 @@ importers:
       '@searsuite/sear-domain-cell-types':
         specifier: workspace:*
         version: link:../sear-domain-cell-types
+      '@searsuite/sear-domain-doc':
+        specifier: workspace:*
+        version: link:../sear-domain-doc
       '@searsuite/sear-domain-doc-schema':
         specifier: workspace:*
         version: link:../sear-domain-doc-schema
@@ -824,6 +839,9 @@ importers:
       '@searsuite/sear-domain-doc-schema':
         specifier: workspace:*
         version: link:../sear-domain-doc-schema
+      '@searsuite/sear-domain-format':
+        specifier: workspace:*
+        version: link:../sear-domain-format
       '@searsuite/sear-domain-formula-engine':
         specifier: workspace:*
         version: link:../sear-domain-formula-engine
@@ -836,6 +854,9 @@ importers:
       '@searsuite/sear-foundation-platform':
         specifier: workspace:*
         version: link:../sear-foundation-platform
+      '@searsuite/sear-foundation-utils':
+        specifier: workspace:*
+        version: link:../sear-foundation-utils
 
   ../searsuite/packages/sear-domain-cell-types:
     dependencies:
@@ -882,13 +903,20 @@ importers:
         specifier: workspace:*
         version: link:../sear-foundation-error
 
-  ../searsuite/packages/sear-domain-doc-schema: {}
+  ../searsuite/packages/sear-domain-doc-schema:
+    dependencies:
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
 
   ../searsuite/packages/sear-domain-editor:
     dependencies:
       '@searsuite/sear-domain-doc':
         specifier: workspace:*
         version: link:../sear-domain-doc
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1118,6 +1146,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1148,6 +1179,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1262,6 +1296,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1298,6 +1335,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1331,6 +1371,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1370,6 +1413,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1511,6 +1557,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1580,6 +1629,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1625,6 +1677,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1697,6 +1752,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1814,6 +1872,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -1862,6 +1923,9 @@ importers:
       '@searsuite/sear-domain-cell-types':
         specifier: workspace:*
         version: link:../sear-domain-cell-types
+      '@searsuite/sear-domain-format':
+        specifier: workspace:*
+        version: link:../sear-domain-format
       '@searsuite/sear-domain-formula-engine':
         specifier: workspace:*
         version: link:../sear-domain-formula-engine
@@ -2006,6 +2070,9 @@ importers:
       '@searsuite/sear-domain-transaction':
         specifier: workspace:*
         version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -2411,6 +2478,9 @@ importers:
       '@searsuite/sear-domain-doc-schema':
         specifier: workspace:*
         version: link:../sear-domain-doc-schema
+      '@searsuite/sear-domain-format':
+        specifier: workspace:*
+        version: link:../sear-domain-format
       '@searsuite/sear-domain-formula-engine':
         specifier: workspace:*
         version: link:../sear-domain-formula-engine
@@ -2573,6 +2643,9 @@ importers:
       '@searsuite/sear-assembly-setup':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-assembly-setup
+      '@searsuite/sear-domain-doc':
+        specifier: workspace:*
+        version: link:../../../searsuite/packages/sear-domain-doc
       '@searsuite/sear-plugin-web-toolbar':
         specifier: workspace:*
         version: link:../sear-plugin-web-toolbar
@@ -2642,6 +2715,9 @@ importers:
       '@searsuite/sear-domain-formula-engine-ts':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-domain-formula-engine-ts
+      '@searsuite/sear-domain-matrix':
+        specifier: workspace:*
+        version: link:../../../searsuite/packages/sear-domain-matrix
       '@searsuite/sear-domain-sheet':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-domain-sheet

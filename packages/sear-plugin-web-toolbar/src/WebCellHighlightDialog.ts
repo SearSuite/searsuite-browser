@@ -1,17 +1,10 @@
+import type { PositionedRangeRule } from '@searsuite/sear-domain-matrix';
+import type { CellHighlightRule } from '@searsuite/sear-plugin-cell-highlight';
+import { parseConditionalRuleRange } from './parseConditionalRuleRange';
+import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
-import {
-  AddCellHighlightRuleCommand,
-  CellHighlightKind,
-  CellHighlightStyle,
-  CellHighlightTextOperator,
-  CellHighlightValueOperator,
-  ReadCellHighlightRulesQuery,
-  RemoveCellHighlightRuleCommand,
-  UpdateCellHighlightRuleCommand,
-  type CellHighlightCondition,
-  type PositionedCellHighlightRule,
-} from '@searsuite/sear-plugin-cell-highlight';
+import { AddCellHighlightRuleCommand, CellHighlightKind, CellHighlightStyle, CellHighlightTextOperator, CellHighlightValueOperator, ReadCellHighlightRulesQuery, RemoveCellHighlightRuleCommand, UpdateCellHighlightRuleCommand, type CellHighlightCondition } from '@searsuite/sear-plugin-cell-highlight';
 type Selection = { anchor: [number, number]; focus: [number, number] };
 export type ConditionalRuleBounds = { top: number; left: number; bottom: number; right: number };
 export type ConditionalRuleListRow = { priority: number; node: HTMLElement };
@@ -91,7 +84,7 @@ export class WebCellHighlightDialog {
   public openCreate(
     initialCondition: CellHighlightCondition = { kind: CellHighlightKind.Value },
     onCancel?: () => void,
-    editing?: PositionedCellHighlightRule
+    editing?: PositionedRangeRule<CellHighlightRule>
   ): void {
     const selections = editing
       ? [
@@ -247,7 +240,7 @@ export class WebCellHighlightDialog {
         const fillStyle = style.getValue();
         if (!fillStyle) return;
         if (editing) {
-          const parsed = range ? parseRange(range.value) : null;
+          const parsed = range ? parseConditionalRuleRange(range.value) : null;
           if (!parsed) {
             range?.setCustomValidity('Enter a valid range.');
             range?.reportValidity();
@@ -351,7 +344,7 @@ export class WebCellHighlightDialog {
     list.scrollTop = initialScrollTop;
   }
 
-  #createRuleRow(entry: PositionedCellHighlightRule, render: () => void, editRule: () => void): HTMLElement {
+  #createRuleRow(entry: PositionedRangeRule<CellHighlightRule>, render: () => void, editRule: () => void): HTMLElement {
     const row = document.createElement('div');
     row.className = 'sear-cell-highlight-rule';
     const label = document.createElement('span');
@@ -507,32 +500,8 @@ export class WebCellHighlightDialog {
   }
 }
 
-function formatRange({ row, column, rule }: PositionedCellHighlightRule): string {
-  return `${columnName(column)}${row + 1}:${columnName(rule.endColumn)}${rule.endRow + 1}`;
-}
-
-function parseRange(value: string): Selection | null {
-  const match = /^([A-Z]+)([1-9]\d*)(?::([A-Z]+)([1-9]\d*))?$/i.exec(value.trim());
-  if (!match) return null;
-  const column = (letters: string) =>
-    [...letters.toUpperCase()].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1;
-  const first: [number, number] = [Number(match[2]) - 1, column(match[1]!)];
-  const last: [number, number] = [Number(match[4] ?? match[2]) - 1, column(match[3] ?? match[1]!)];
-  return {
-    anchor: [Math.min(first[0], last[0]), Math.min(first[1], last[1])],
-    focus: [Math.max(first[0], last[0]), Math.max(first[1], last[1])],
-  };
-}
-
-function columnName(column: number): string {
-  let value = column + 1;
-  let result = '';
-  while (value > 0) {
-    value -= 1;
-    result = String.fromCharCode(65 + (value % 26)) + result;
-    value = Math.floor(value / 26);
-  }
-  return result;
+function formatRange({ row, column, rule }: PositionedRangeRule<CellHighlightRule>): string {
+  return `${columnIndexToLabel(column)}${row + 1}:${columnIndexToLabel(rule.endColumn)}${rule.endRow + 1}`;
 }
 
 function firstFocusable(element: HTMLElement): HTMLElement | null {

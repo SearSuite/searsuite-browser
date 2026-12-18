@@ -31,3 +31,6 @@ export { WebScroller } from "./sear-render-scroll/WebScroller";
 export { WebSocketTransport } from "./sear-plugin-collab/WebSocketTransport";
 
 export { createWebDocClipboardHtmlCodec } from "./doc-clipboard/WebDocClipboardHtmlCodec";
+
+export { createWebEditorAdapters, createWebSheetRenderContexts } from './createWebEditorAdapters';
+export { createWebTextShaper } from './sear-render-metrics/createWebTextShaper';

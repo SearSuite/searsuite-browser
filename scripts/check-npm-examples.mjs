@@ -12,6 +12,8 @@ const temporaryRoot = await mkdtemp(
 const keep = process.argv.includes("--keep");
 
 try {
+  const sync = spawnSync(process.execPath, [fileURLToPath(new URL("./sync-npm-browser-host.mjs", import.meta.url)), "--check"], { stdio: "inherit" });
+  assert.equal(sync.status, 0, "The pinned browser example must match the shared factory.");
   await cp(source, temporaryRoot, {
     recursive: true,
     filter: (path) => !["node_modules", "dist"].includes(basename(path)),

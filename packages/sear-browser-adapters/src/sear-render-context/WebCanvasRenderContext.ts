@@ -1,6 +1,8 @@
 import {
   getLargeTranslationNormalization,
   type Matrix,
+  identityTransform,
+  multiplyTransform,
 } from "./WebRenderTransform";
 import { SearError } from "@searsuite/sear-foundation-error";
 import {
@@ -44,7 +46,7 @@ export class WebCanvasRenderContext extends RenderContext {
   #viewScale: number = 1;
   /** Largest stroke width seen since construction, used for dirty erase padding. */
   #maxLineWidth: number = 1;
-  #transform: Matrix = this.#identityTransform();
+  #transform: Matrix = identityTransform();
   readonly #transformStack: Matrix[] = [];
   #disposeResize: (() => void) | null = null;
 
@@ -248,12 +250,12 @@ export class WebCanvasRenderContext extends RenderContext {
   }
   /** @inheritdoc */
   translate(x: number, y: number): void {
-    this.#transform = this.#multiply(this.#transform, [1, 0, 0, 1, x, y]);
+    this.#transform = multiplyTransform(this.#transform, [1, 0, 0, 1, x, y]);
     this.#applyNativeTransform(this.#transform);
   }
   /** @inheritdoc */
   resetTransform(): void {
-    this.#transform = this.#identityTransform();
+    this.#transform = identityTransform();
     this.#context.resetTransform();
   }
   /** @inheritdoc */
@@ -310,12 +312,7 @@ export class WebCanvasRenderContext extends RenderContext {
     if (direction) this.#context.restore();
   }
   /** @inheritdoc */
-  measureText(text: string): {
-    width: number;
-    height: number;
-    fontAscent?: number;
-    fontDescent?: number;
-  } {
+  measureText(text: string): ReturnType<RenderContext['measureText']> {
     const metrics = this.#context.measureText(text);
     const width = Math.max(
       Math.abs(metrics.actualBoundingBoxLeft) +
@@ -450,22 +447,7 @@ export class WebCanvasRenderContext extends RenderContext {
     );
   }
 
-  #identityTransform(): Matrix {
-    return [1, 0, 0, 1, 0, 0];
-  }
 
-  #multiply(left: Matrix, right: Matrix): Matrix {
-    const [a, b, c, d, e, f] = left;
-    const [na, nb, nc, nd, ne, nf] = right;
-    return [
-      a * na + c * nb,
-      b * na + d * nb,
-      a * nc + c * nd,
-      b * nc + d * nd,
-      a * ne + c * nf + e,
-      b * ne + d * nf + f,
-    ];
-  }
 
   #getTransformNormalization(): {
     offsetX: number;

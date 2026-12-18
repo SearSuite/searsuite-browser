@@ -1,3 +1,4 @@
+import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { SheetCommandBus } from '@searsuite/sear-assembly-commands';
 import {
   SheetSortDirection, SortSheetRangeCommand, type SheetSortKey, type SheetSortRangeInput,
@@ -62,8 +63,8 @@ export class WebSheetSortDialog {
       criteria.querySelectorAll<HTMLSelectElement>('select[data-role="column"]').forEach((select) => {
         Array.from(select.options).forEach((option) => {
           const name = header.checked ? headerNames[Number(option.value) - range.start[1] - 1]?.trim() : '';
-          option.textContent = name ? `${columnName(Number(option.value) - 1)} · ${name}`
-            : columnName(Number(option.value) - 1);
+          option.textContent = name ? `${columnIndexToLabel(Number(option.value) - 1)} · ${name}`
+            : columnIndexToLabel(Number(option.value) - 1);
         });
       });
     };
@@ -126,7 +127,7 @@ function appendCriterion(
     const select = document.createElement('select');
     for (let index = range.start[1]; index <= range.end[1]; index++) {
       const option = document.createElement('option');
-      option.value = String(index + 1); option.textContent = columnName(index);
+      option.value = String(index + 1); option.textContent = columnIndexToLabel(index);
       select.append(option);
     }
     select.value = String(available);
@@ -171,11 +172,5 @@ function refreshCriteriaState(container: HTMLElement): void {
 }
 
 function formatRange(range: SheetSortRangeInput['range']): string {
-  return `${columnName(range.start[1])}${range.start[0] + 1}:${columnName(range.end[1])}${range.end[0] + 1}`;
-}
-
-function columnName(column: number): string {
-  let value = column + 1; let result = '';
-  while (value > 0) { value--; result = String.fromCharCode(65 + value % 26) + result; value = Math.floor(value / 26); }
-  return result;
+  return `${columnIndexToLabel(range.start[1])}${range.start[0] + 1}:${columnIndexToLabel(range.end[1])}${range.end[0] + 1}`;
 }

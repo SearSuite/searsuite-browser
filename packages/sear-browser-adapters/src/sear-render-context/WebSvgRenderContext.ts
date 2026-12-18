@@ -5,7 +5,7 @@ import {
   readSvgDimension,
 } from "./SvgImageSource";
 import { normalizeTranslatedElement } from "./SvgTranslatedGeometry";
-import { type Matrix } from "./WebRenderTransform";
+import { multiplyTransform, type Matrix } from "./WebRenderTransform";
 import { SearError } from "@searsuite/sear-foundation-error";
 import { Injectable } from "@searsuite/sear-foundation-di";
 import {
@@ -538,12 +538,7 @@ export class WebSvgRenderContext extends RenderContext {
   }
 
   /** @inheritdoc */
-  public override measureText(text: string): {
-    width: number;
-    height: number;
-    fontAscent?: number;
-    fontDescent?: number;
-  } {
+  public override measureText(text: string): ReturnType<RenderContext['measureText']> {
     const metrics = this.#rasterContext.measureText(text);
     const fontAscent = metrics.fontBoundingBoxAscent;
     const fontDescent = metrics.fontBoundingBoxDescent;
@@ -715,7 +710,7 @@ export class WebSvgRenderContext extends RenderContext {
   public override translate(x: number, y: number): void {
     this.#state = {
       ...this.#state,
-      transform: this.#multiply(this.#state.transform, [1, 0, 0, 1, x, y]),
+      transform: multiplyTransform(this.#state.transform, [1, 0, 0, 1, x, y]),
     };
     this.#rasterContext.translate(x, y);
   }
@@ -777,18 +772,6 @@ export class WebSvgRenderContext extends RenderContext {
     };
   }
 
-  #multiply(left: Matrix, right: Matrix): Matrix {
-    const [a, b, c, d, e, f] = left;
-    const [na, nb, nc, nd, ne, nf] = right;
-    return [
-      a * na + c * nb,
-      b * na + d * nb,
-      a * nc + c * nd,
-      b * nc + d * nd,
-      a * ne + c * nf + e,
-      b * ne + d * nf + f,
-    ];
-  }
 
   #cloneState(state: SvgContextState): SvgContextState {
     return { ...state, clips: [...state.clips], lineDash: [...state.lineDash] };
