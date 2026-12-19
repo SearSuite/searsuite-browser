@@ -1,5 +1,9 @@
 # @searsuite/sear-plugin-web-doc-toolbar
 
+## 0.0.7
+
+- Consume the updated Doc rendering and command contracts with the shared browser integration.
+
 ## 0.0.6
 
 - Update browser and editor dependencies for spreadsheet and document editing.

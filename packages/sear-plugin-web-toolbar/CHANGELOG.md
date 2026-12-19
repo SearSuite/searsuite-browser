@@ -1,5 +1,9 @@
 # @searsuite/sear-plugin-web-toolbar
 
+## 0.0.7
+
+- Restore toolbar actions and reuse shared browser utilities with the updated Sheet commands and view contracts.
+
 ## 0.0.6
 
 - Skip redundant formula bar input events and selection updates during multiline editing.

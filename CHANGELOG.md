@@ -2,8 +2,10 @@
 
 Changes intended for users of this repository are recorded here. See [Versioning and compatibility](VERSIONING.md) for the release policy.
 
-## Unreleased
+## 0.0.7 — 2026-12-19
 
+- Reuse shared browser host adapters, dialogs and rendering utilities.
+- Restore host cursor state across embedded Sheet sessions.
 - Restore hidden rows and columns from the header context menu.
 - Restore the sheet tab cleanly when a rename is canceled with Escape or ends after focus moves away.
 
