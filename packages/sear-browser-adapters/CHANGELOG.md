@@ -1,5 +1,9 @@
 # @searsuite/sear-browser-adapters
 
+## 0.0.7
+
+- Reuse the shared host adapter factory, platform dialog behavior, text shaping and rendering utilities. Restore host cursors across embedded Sheet sessions.
+
 ## 0.0.6
 
 - Show a thin crosshair when hovering over or dragging the fill handle.
