@@ -5,3 +5,5 @@
  */
 
 export { SearWebDocToolbar } from './SearWebDocToolbar';
+
+export { SearWebDocTableMenu } from './SearWebDocTableMenu';
