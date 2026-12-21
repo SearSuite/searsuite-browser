@@ -1,5 +1,7 @@
 import {
   DocClipboardMime,
+  DocTableNodeType,
+  DocTableCellAttribute,
   RichTextParagraphAttribute,
   parseRichTextLineSpacing,
   type DocClipboardCodecDefinition,
@@ -187,6 +189,25 @@ function encodeHtml(
 ): string {
   const container = document.createElement("div");
   for (const block of fragment.blocks) {
+    if (block.type === DocTableNodeType.Table) {
+      const table = document.createElement("table");
+      const body = document.createElement("tbody");
+      table.append(body);
+      for (const row of block.content ?? []) {
+        const tr = document.createElement("tr");
+        body.append(tr);
+        for (const cell of row.content ?? []) {
+          const td = document.createElement(row.type === DocTableNodeType.HeaderRow ? "th" : "td");
+          const cols = cell.attrs?.[DocTableCellAttribute.ColumnSpan], rows = cell.attrs?.[DocTableCellAttribute.RowSpan];
+          if (typeof cols === "number") td.colSpan = cols;
+          if (typeof rows === "number") td.rowSpan = rows;
+          td.innerHTML = encodeHtml({ blocks: cell.content ?? [] }, context);
+          tr.append(td);
+        }
+      }
+      container.append(table);
+      continue;
+    }
     const paragraph = document.createElement("p");
     const attrs = block.attrs ?? {};
     const after = attrs[RichTextParagraphAttribute.SpacingAfter];

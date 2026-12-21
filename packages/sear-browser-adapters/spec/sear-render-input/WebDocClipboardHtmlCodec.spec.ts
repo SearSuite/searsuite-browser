@@ -140,3 +140,20 @@ it("escapes copied text and round-trips supported inline styling", () => {
     attrs: { textStyle: { bold: true, italic: true, fontSize: 36 } },
   });
 });
+
+it('exports a mixed Doc selection as text blocks and a table with merged cells', () => {
+  const codec = createWebDocClipboardHtmlCodec();
+  const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const html = codec.encode({ blocks: [
+    paragraph('before'),
+    { type: 'table', content: [
+      { type: 'tableRow', content: [{ type: 'tableCell', attrs: { colspan: 2 }, content: [paragraph('merged')] }] },
+    ] },
+    paragraph('after'),
+  ] }, context)!;
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  expect(Array.from(template.content.children, node => node.tagName)).toEqual(['P', 'TABLE', 'P']);
+  expect(template.content.querySelector('td')?.textContent).toBe('merged');
+  expect(template.content.querySelector('td')?.colSpan).toBe(2);
+});
