@@ -322,7 +322,10 @@ export class WebTextInput extends TextInput {
     if (this.#clipboardHandlers?.onCut) {
       event.preventDefault();
       const plan = this.#clipboardHandlers.onCut();
-      if (plan && this.#writeClipboard(event, plan.data)) plan.commit();
+      if (plan) {
+        if (this.#writeClipboard(event, plan.data)) plan.commit();
+        else plan.cancel?.();
+      }
       return;
     }
     const selectedText = this.onCut?.();

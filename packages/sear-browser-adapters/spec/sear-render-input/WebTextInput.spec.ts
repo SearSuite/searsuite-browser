@@ -135,10 +135,11 @@ describe("WebTextInput", () => {
     const input = new WebTextInput();
     input.startListener();
     const commit = jest.fn();
+    const cancel = jest.fn();
     const data = {
       formats: { "text/plain": "safe", "text/html": "<p>safe</p>" },
     };
-    input.subscribeClipboard({ onCut: () => ({ data, commit }) });
+    input.subscribeClipboard({ onCut: () => ({ data, commit, cancel }) });
     const event = new Event("cut", { bubbles: true, cancelable: true });
     const setData = jest.fn((): void => {
       throw new Error("clipboard is not writable");
@@ -146,10 +147,12 @@ describe("WebTextInput", () => {
     Object.defineProperty(event, "clipboardData", { value: { setData } });
     getHiddenInput().dispatchEvent(event);
     expect(commit).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
     setData.mockImplementation(() => {});
     getHiddenInput().dispatchEvent(event);
     expect(setData).toHaveBeenLastCalledWith("text/html", "<p>safe</p>");
     expect(commit).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledTimes(1);
     input.stopListener();
   });
 
