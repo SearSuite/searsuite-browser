@@ -1,5 +1,9 @@
 # @searsuite/sear-plugin-web-doc-toolbar
 
+## 0.0.8
+
+- Provide an extensible contextual menu for selected Doc table actions and update the selection contract.
+
 ## 0.0.7
 
 - Consume the updated Doc rendering and command contracts with the shared browser integration.

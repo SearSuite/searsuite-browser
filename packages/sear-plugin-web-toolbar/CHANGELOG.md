@@ -1,5 +1,9 @@
 # @searsuite/sear-plugin-web-toolbar
 
+## 0.0.8
+
+- Update browser editor dependencies and support the unified Doc selection and clipboard contracts.
+
 ## 0.0.7
 
 - Restore toolbar actions and reuse shared browser utilities with the updated Sheet commands and view contracts.

@@ -1,5 +1,9 @@
 # @searsuite/sear-browser-adapters
 
+## 0.0.8
+
+- Reuse shared clipboard MIME codecs, preserve failed native cuts, and support merged-cell Doc table HTML.
+
 ## 0.0.7
 
 - Reuse the shared host adapter factory, platform dialog behavior, text shaping and rendering utilities. Restore host cursors across embedded Sheet sessions.
