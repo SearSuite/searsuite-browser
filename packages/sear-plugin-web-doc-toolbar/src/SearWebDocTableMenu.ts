@@ -3,17 +3,19 @@ import {
   ReadDocTableActionsQuery,
   type DocTableActionSelection,
 } from "@searsuite/sear-assembly-doc";
+import { DocTableSelectionMode } from "@searsuite/sear-domain-doc";
 import {
   DocViewCapability,
   DocVirtualLayoutObservation,
   FocusDocCommand,
-  ReadDocTableSelectionBoundsQuery,
+  ReadDocTableActionBoundsQuery,
   type DocEditor,
 } from "@searsuite/sear-assembly-setup";
 
 const triggerWidth = 22;
 const triggerHeight = 20;
 const triggerInset = 2;
+const headerTriggerWidth = 16;
 
 const styles = `
 .sear-doc-table-menu { position: fixed; z-index: 1000; pointer-events: none; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #263143; }
@@ -21,12 +23,17 @@ const styles = `
 .sear-doc-table-menu button { font: inherit; cursor: pointer; }
 /* Align the chevron visually inside its rectangular hit area. */
 .sear-doc-table-menu-trigger { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: ${triggerWidth}px; height: ${triggerHeight}px; padding: 1px 0 0; border: 0; border-radius: 0; background: transparent; color: #666b73; pointer-events: auto; }
+.sear-doc-table-menu[data-header="true"] .sear-doc-table-menu-trigger { padding: 0; }
+.sear-doc-table-menu-trigger svg { max-width: 100%; max-height: 100%; }
 .sear-doc-table-menu-trigger:hover, .sear-doc-table-menu-trigger[aria-expanded="true"] { color: #343942; }
 .sear-doc-table-menu-trigger:focus-visible { outline: 2px solid #8299c5; outline-offset: 2px; }
 .sear-doc-table-menu-panel { position: fixed; width: 190px; box-sizing: border-box; border: 1px solid #e2e7ef; border-radius: 10px; background: #fff; box-shadow: 0 8px 28px #23304426, 0 2px 6px #2330440d; padding: 5px; pointer-events: auto; }
 .sear-doc-table-menu-title { padding: 6px 9px 5px; color: #697587; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .sear-doc-table-menu-panel button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: #263143; border-radius: 5px; padding: 8px 10px; }
 .sear-doc-table-menu-panel button:hover:not(:disabled), .sear-doc-table-menu-panel button:focus-visible { background: #edf3ff; color: #315dd8; outline: none; }
+.sear-doc-table-menu-panel button[data-destructive="true"] { color: #bd3037; border-top: 1px solid #e2e7ef; border-radius: 0 0 5px 5px; }
+.sear-doc-table-menu-panel button[data-destructive="true"]:hover:not(:disabled) { color: #a82027; background: #fff0f0; }
+.sear-doc-table-menu-panel button[data-destructive="true"] + button { border-top: 1px solid #e2e7ef; }
 .sear-doc-table-menu-panel button:disabled { color: #a1a9b5; cursor: default; }
 `;
 
@@ -43,10 +50,12 @@ export class SearWebDocTableMenu {
   #pointerDown = false;
   readonly #disposers: (() => void)[] = [];
 
+  /** Creates an optional host menu for the supplied assembled Doc editor. */
   public constructor(editor: DocEditor) {
     this.#editor = editor;
   }
 
+  /** Mounts the menu onto the editor surface and subscribes to selection and layout changes. */
   public mount(): void {
     this.destroy();
     const { queries, commands, observations, services } = this.#editor;
@@ -54,7 +63,7 @@ export class SearWebDocTableMenu {
     if (
       !(view instanceof Element) ||
       !queries.has(ReadDocTableActionsQuery) ||
-      !queries.has(ReadDocTableSelectionBoundsQuery)
+      !queries.has(ReadDocTableActionBoundsQuery)
     )
       return;
     this.#view = view;
@@ -177,7 +186,7 @@ export class SearWebDocTableMenu {
     if (!root || !view || this.#pointerDown) return;
     const target = queries.run(ReadDocTableActionsQuery, undefined);
     const bounds =
-      target && queries.run(ReadDocTableSelectionBoundsQuery, target.selection);
+      target && queries.run(ReadDocTableActionBoundsQuery, target.selection);
     if (!target || !bounds) {
       root.hidden = true;
       this.#last = null;
@@ -190,19 +199,27 @@ export class SearWebDocTableMenu {
     const left = surface.left + bounds.x;
     const right = left + bounds.width;
     const top = surface.top + bounds.y;
+    const header = target.selection.mode === DocTableSelectionMode.Rows || target.selection.mode === DocTableSelectionMode.Columns;
+    root.dataset["header"] = String(header);
+    const width = header ? Math.min(headerTriggerWidth, bounds.width) : triggerWidth;
+    const height = header ? Math.min(triggerHeight, bounds.height) : triggerHeight;
+    if (this.#trigger) {
+      this.#trigger.style.width = `${width}px`;
+      this.#trigger.style.height = `${height}px`;
+    }
     const x = Math.max(
       left,
       Math.min(
-        right - triggerWidth - triggerInset,
-        window.innerWidth - triggerWidth
+        right - width - triggerInset,
+        window.innerWidth - width
       )
     );
     const y = Math.max(
       top,
       Math.min(
-        top + triggerInset,
-        top + bounds.height - triggerHeight,
-        window.innerHeight - triggerHeight
+        header ? top + (bounds.height - height) / 2 : top + triggerInset,
+        top + bounds.height - height,
+        window.innerHeight - height
       )
     );
     root.style.left = `${x}px`;
@@ -216,7 +233,10 @@ export class SearWebDocTableMenu {
     const document = this.#panel.ownerDocument;
     const title = document.createElement("div");
     title.className = "sear-doc-table-menu-title";
-    title.textContent = "Cell actions";
+    const mode = this.#last.selection.mode;
+    const label = mode === DocTableSelectionMode.Rows ? "Row actions" : mode === DocTableSelectionMode.Columns ? "Column actions" : "Cell actions";
+    title.textContent = label;
+    this.#panel.setAttribute("aria-label", label);
     this.#panel.replaceChildren(title);
     for (const action of this.#last.actions) {
       const command = this.#editor.commands
@@ -228,6 +248,7 @@ export class SearWebDocTableMenu {
       button.setAttribute("role", "menuitem");
       button.textContent = action.label;
       button.disabled = !action.enabled;
+      if (action.destructive) button.dataset["destructive"] = "true";
       button.addEventListener("click", () => {
         const current = this.#editor.queries.run(
           ReadDocTableActionsQuery,
@@ -282,6 +303,7 @@ export class SearWebDocTableMenu {
       this.#editor.commands.run(FocusDocCommand, undefined);
   }
 
+  /** Disposes listeners, pending animation work and menu DOM elements. */
   public destroy(): void {
     if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
     this.#frame = undefined;
