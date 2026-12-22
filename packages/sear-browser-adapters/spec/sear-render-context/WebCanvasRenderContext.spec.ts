@@ -78,7 +78,7 @@ describe('WebCanvasRenderContext', () => {
     } as TextMetrics);
     expect(render.measureText('fallback')).toEqual({ width: 8, height: 9 });
     expect(setTransform).toHaveBeenCalledWith(3, 0, 0, 3, 6, 9);
-    expect(drawImage).toHaveBeenCalledWith(canvas, 1, 2, 9, 12);
+    expect(drawImage).toHaveBeenCalledWith(canvas, 1, 2, 3, 4);
     expect(drawImage).toHaveBeenCalledWith(canvas, 15, 18, 21, 24, 1, 2, 3, 4);
     expect(measureText).toHaveBeenCalledWith('x');
   });

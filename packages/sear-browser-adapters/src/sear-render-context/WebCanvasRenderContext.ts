@@ -194,8 +194,8 @@ export class WebCanvasRenderContext extends RenderContext {
         nativeImage,
         point.x,
         point.y,
-        width * coordinateScale,
-        height * coordinateScale
+        width,
+        height
       );
     } else {
       // 9 parameters: image, x, y, width, height, sx, sy, sWidth, sHeight
