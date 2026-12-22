@@ -411,6 +411,27 @@ describe('WebSvgRenderContext', () => {
     expect(normalizePathData({ match: () => [void 0] } as unknown as string, 1, 1)).toBeNull();
   });
 
+  it('retains independent painted snapshots of a multi-subpath drawing', () => {
+    const context = createContext();
+    context.beginPath();
+    context.moveTo(1, 2);
+    context.lineTo(3, 4);
+    context.closePath();
+    context.fill();
+    context.moveTo(5, 6);
+    context.lineTo(7, 8);
+    context.closePath();
+    context.stroke();
+    const paths = context.getRenderTarget().querySelectorAll('path');
+    expect(paths[0]!.getAttribute('d')).toBe('M 1 2 L 3 4 Z');
+    expect(paths[1]!.getAttribute('d')).toBe('M 1 2 L 3 4 Z M 5 6 L 7 8 Z');
+    context.beginFrame();
+    context.beginPath();
+    context.rect(0, 0, 10, 10);
+    context.fill();
+    expect(context.getRenderTarget().querySelector('path')!.getAttribute('d')).toBe('M 0 0 H 10 V 10 H 0 Z');
+  });
+
   it('implements path commands', () => {
     const context = createContext();
     context.getRoot(); // Line 167 coverage

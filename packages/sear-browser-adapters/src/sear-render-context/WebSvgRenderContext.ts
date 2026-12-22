@@ -63,7 +63,7 @@ export class WebSvgRenderContext extends RenderContext {
     (event: EventWithOffset) => void,
     () => void
   >();
-  #currentPath: SVGPathElement;
+  #pathCommands: string[] = [];
   #state: SvgContextState = this.#defaultState();
   #paintRoot!: SVGGElement;
   #currentPaintGroup!: SVGGElement;
@@ -86,7 +86,6 @@ export class WebSvgRenderContext extends RenderContext {
     this.#root = root as SVGSVGElement;
     this.#definitions = this.#createElement("defs");
     this.#root.replaceChildren(this.#definitions);
-    this.#currentPath = this.#createElement("path");
     this.#rasterCanvas = this.#root.ownerDocument.createElement("canvas");
     const rasterContext = this.#rasterCanvas.getContext("2d", {
       willReadFrequently: true,
@@ -134,7 +133,7 @@ export class WebSvgRenderContext extends RenderContext {
 
   /** Replaces retained SVG output before a full shared-engine render pass. */
   public override beginFrame(): void {
-    this.#currentPath = this.#createElement("path");
+    this.#pathCommands = [];
     this.#state = { ...this.#state, clips: [] };
     this.#definitions.replaceChildren();
     this.#root.replaceChildren(this.#definitions);
@@ -324,7 +323,7 @@ export class WebSvgRenderContext extends RenderContext {
 
   /** @inheritdoc */
   public override beginPath(): void {
-    this.#currentPath = this.#createElement("path");
+    this.#pathCommands = [];
     this.#rasterContext.beginPath();
   }
 
@@ -781,7 +780,7 @@ export class WebSvgRenderContext extends RenderContext {
     this.#stateStack.length = 0;
     this.#state = this.#defaultState();
     this.#maxLineWidth = 1;
-    this.#currentPath = this.#createElement("path");
+    this.#pathCommands = [];
     this.#definitions.replaceChildren();
     this.#root.replaceChildren(this.#definitions);
     this.#createPaintRoot();
@@ -873,12 +872,13 @@ export class WebSvgRenderContext extends RenderContext {
   }
 
   #clonePath(): SVGPathElement {
-    return this.#currentPath.cloneNode(true) as SVGPathElement;
+    const path = this.#createElement("path");
+    if (this.#pathCommands.length) path.setAttribute("d", this.#pathCommands.join(" "));
+    return path;
   }
 
   #appendPathCommand(command: string): void {
-    const existing = this.#currentPath.getAttribute("d") ?? "";
-    this.#currentPath.setAttribute("d", `${existing} ${command}`.trim());
+    this.#pathCommands.push(command);
   }
 
   #matrixValue([a, b, c, d, e, f]: Matrix): string {
