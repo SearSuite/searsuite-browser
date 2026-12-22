@@ -12,4 +12,4 @@ See the [repository README](https://github.com/SearSuite/searsuite-browser#readm
 
 Document hosts can register `createWebDocClipboardHtmlCodec()` in an editor-local `DocClipboardCodecRegistry`. The codec parses inert HTML into portable schemas; `WebTextInput` transfers native formats and does not own document edits.
 
-Source-based hosts can compose `createWebEditorAdapters(target)` with `createWebSheetRenderContexts(createRenderContext)` or a Doc render-context factory. Choose optional host services and toolbar contributions in the application. The npm examples generate the same factory using the adapters in their pinned release set.
+Source-based hosts can compose `createWebEditorAdapters(target)` with `createWebSheetRenderContexts(createRenderContext)` or a Doc render-context factory. Hosts with separately focusable editor surfaces may pass `{ keyboardEventTarget: target }` to scope keyboard routing to that surface. Choose optional host services and toolbar contributions in the application. The npm examples generate the same factory using the adapters in their pinned release set.

@@ -7,11 +7,12 @@ import { PointerCapture, type PointerCaptureHandlers, type PointerCapturePoint }
 interface WebPointerEventSource {
   readonly clientX: number;
   readonly clientY: number;
+  readonly shiftKey?: boolean;
 }
 
 interface PointerCaptureSession {
   readonly id: symbol;
-  readonly disposers: readonly [() => void, () => void];
+  readonly disposers: readonly (() => void)[];
 }
 
 /** Browser pointer capture adapter that emits render-root view coordinates. */
@@ -55,7 +56,15 @@ export class WebPointerCapture extends PointerCapture {
       this.#stopSession(id);
       handlers.onRelease(point);
     });
-    this.#session = { id, disposers: [disposeMove, disposeRelease] };
+    const disposers = [disposeMove, disposeRelease];
+    if (handlers.onCancel) {
+      disposers.push(this.#platform.addEventListener(this.#eventTarget, 'pointercancel', () => {
+        if (this.#session?.id !== id) return;
+        this.#stopSession(id);
+        handlers.onCancel?.();
+      }));
+    }
+    this.#session = { id, disposers };
     return () => this.#stopSession(id);
   }
 
@@ -75,6 +84,7 @@ export class WebPointerCapture extends PointerCapture {
     const pointer = event as WebPointerEventSource;
     const bounds = this.#platform.readViewOffset(this.#renderContext.getRoot());
     return {
+      ...(pointer.shiftKey ? { shiftKey: true } : {}),
       view: {
         x: pointer.clientX - bounds.x,
         y: pointer.clientY - bounds.y,

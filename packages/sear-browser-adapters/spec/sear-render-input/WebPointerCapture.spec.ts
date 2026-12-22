@@ -18,14 +18,26 @@ describe('WebPointerCapture', () => {
 
     capture.start({ onMove, onRelease });
     target.dispatchEvent(new MouseEvent('mousemove', { clientX: 42, clientY: 65 }));
-    target.dispatchEvent(new MouseEvent('mouseup', { clientX: 50, clientY: 80 }));
+    target.dispatchEvent(new MouseEvent('mouseup', { clientX: 50, clientY: 80, shiftKey: true }));
     target.dispatchEvent(new MouseEvent('mousemove', { clientX: 90, clientY: 90 }));
     target.dispatchEvent(new MouseEvent('mouseup'));
 
     expect(onMove).toHaveBeenCalledWith({ view: { x: 32, y: 45 } });
     expect(onMove).toHaveBeenCalledTimes(1);
-    expect(onRelease).toHaveBeenCalledWith({ view: { x: 40, y: 60 } });
+    expect(onRelease).toHaveBeenCalledWith({ view: { x: 40, y: 60 }, shiftKey: true });
     expect(onRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a capture without releasing the gesture', () => {
+    const target = document.createElement('div');
+    const capture = createCapture(target, document.createElement('canvas'));
+    const onCancel = jest.fn();
+    const onRelease = jest.fn();
+    capture.start({ onCancel, onRelease });
+    target.dispatchEvent(new Event('pointercancel'));
+    target.dispatchEvent(new MouseEvent('mouseup'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onRelease).not.toHaveBeenCalled();
   });
 
   it('supports explicit session disposal and defensive stop', () => {

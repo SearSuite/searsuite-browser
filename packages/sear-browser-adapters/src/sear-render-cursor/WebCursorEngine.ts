@@ -23,6 +23,8 @@ export class WebCursorEngine extends CursorEngine {
     [CursorToken.ColumnSelect, CURSOR_COL_SELECT],
     [CursorToken.RowResize, CURSOR_RESIZE_ROW],
     [CursorToken.ColumnResize, CURSOR_RESIZE],
+    [CursorToken.DiagonalResizeNWSE, 'nwse-resize'],
+    [CursorToken.DiagonalResizeNESW, 'nesw-resize'],
     [CursorToken.Move, 'move'],
     [CursorToken.Grab, 'grab'],
     [CursorToken.Grabbing, 'grabbing'],
