@@ -28,6 +28,20 @@ describe('WebPointerCapture', () => {
     expect(onRelease).toHaveBeenCalledTimes(1);
   });
 
+  it('reads Option independently from movement and release', () => {
+    const target = document.createElement('div');
+    const capture = createCapture(target, document.createElement('canvas'));
+    const onMove = jest.fn(), onRelease = jest.fn();
+    capture.start({ onMove, onRelease });
+    target.dispatchEvent(new MouseEvent('mousemove', { altKey: true }));
+    target.dispatchEvent(new MouseEvent('mouseup', { altKey: false }));
+    expect(onMove).toHaveBeenCalledWith(expect.objectContaining({ altKey: true }));
+    expect(onRelease.mock.calls[0][0].altKey).toBeUndefined();
+    capture.start({ onRelease });
+    target.dispatchEvent(new MouseEvent('mouseup', { altKey: true }));
+    expect(onRelease).toHaveBeenLastCalledWith(expect.objectContaining({ altKey: true }));
+  });
+
   it('cancels a capture without releasing the gesture', () => {
     const target = document.createElement('div');
     const capture = createCapture(target, document.createElement('canvas'));

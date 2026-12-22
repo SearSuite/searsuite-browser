@@ -8,6 +8,7 @@ interface WebPointerEventSource {
   readonly clientX: number;
   readonly clientY: number;
   readonly shiftKey?: boolean;
+  readonly altKey?: boolean;
 }
 
 interface PointerCaptureSession {
@@ -85,6 +86,7 @@ export class WebPointerCapture extends PointerCapture {
     const bounds = this.#platform.readViewOffset(this.#renderContext.getRoot());
     return {
       ...(pointer.shiftKey ? { shiftKey: true } : {}),
+      ...(pointer.altKey ? { altKey: true } : {}),
       view: {
         x: pointer.clientX - bounds.x,
         y: pointer.clientY - bounds.y,
