@@ -172,6 +172,33 @@ describe("SearWebDocToolbar", () => {
     }
   });
 
+  it("previews table dimensions and submits a single insertion only after confirmation", () => {
+    const commands = createCommands([InsertDocTableCommand.id]);
+    const target = document.createElement("div");
+    document.body.append(target);
+    const toolbar = new SearWebDocToolbar(createEditor(commands), { tableBlockActions: true });
+    toolbar.mount(target);
+    const button = target.querySelector<HTMLButtonElement>('[data-testid="doc-insert-table"]')!;
+    button.click();
+    const picker = document.querySelector<HTMLElement>('.sear-doc-table-picker')!;
+    expect(picker.hidden).toBe(false);
+    const cell = picker.querySelector<HTMLButtonElement>('[aria-label="3 rows, 4 columns"]')!;
+    cell.dispatchEvent(new Event("pointerenter"));
+    expect(picker.querySelector("output")?.textContent).toBe("3 × 4");
+    expect(picker.querySelectorAll('[data-highlighted="true"]')).toHaveLength(12);
+    expect(commands.run).not.toHaveBeenCalled();
+    cell.click();
+    expect(commands.run).toHaveBeenCalledTimes(1);
+    expect(commands.run).toHaveBeenCalledWith(InsertDocTableCommand, { rows: 3, columns: 4, selectInsertedTable: true });
+    expect(picker.hidden).toBe(true);
+    button.click();
+    picker.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(picker.hidden).toBe(true);
+    expect(commands.run).toHaveBeenCalledTimes(1);
+    toolbar.destroy();
+    expect(document.querySelector(".sear-doc-table-picker")).toBeNull();
+  });
+
   it("DOC-029 retains the selected paragraph settings after command dispatch", () => {
     const commands = createCommands([
       SetDocLineSpacingCommand.id,

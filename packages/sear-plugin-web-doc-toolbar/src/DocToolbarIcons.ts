@@ -1,5 +1,6 @@
-// SVG artwork from the searsuite-components Stroke catalog (Text Formatting).
+// Document toolbar artwork, including text-formatting glyphs from the searsuite-components Stroke catalog.
 export const docIcons = {
+  table: '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.33h18M3 14.67h18M9 4v16M15 4v16"/></svg>',
   // text-formatting-237
   undo: "<svg aria-hidden=\"true\" focusable=\"false\" width=\"18\" height=\"18\" fill=\"none\" viewBox=\"3516 1887 24 24\"><path d=\"M3525 1901L3520 1896L3525 1891\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\"/><path d=\"M3520 1896H3530.5C3531.22 1896 3531.94 1896.14 3532.6 1896.42C3533.27 1896.7 3533.88 1897.1 3534.39 1897.61C3534.9 1898.12 3535.3 1898.73 3535.58 1899.4C3535.86 1900.06 3536 1900.78 3536 1901.5C3536 1902.22 3535.86 1902.94 3535.58 1903.6C3535.3 1904.27 3534.9 1904.88 3534.39 1905.39C3533.88 1905.9 3533.27 1906.3 3532.6 1906.58C3531.94 1906.86 3531.22 1907 3530.5 1907H3527\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"currentColor\"/></svg>",
   // text-formatting-168

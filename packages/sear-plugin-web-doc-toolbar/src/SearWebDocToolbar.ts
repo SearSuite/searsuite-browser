@@ -1,8 +1,10 @@
-import type { InlineStyleState } from '@searsuite/sear-domain-doc';
+import { isDocTextSelection, type InlineStyleState } from '@searsuite/sear-domain-doc';
 import { DocInlineStyleObservation, FocusDocCommand, type DocEditor } from "@searsuite/sear-assembly-setup";
 import {
   DocParagraphStyleObservation,
   DocHistoryStatusObservation,
+  DocSelectionObservation,
+  InsertDocTableCommand,
   RedoDocCommand,
   SetDocBoldCommand,
   SetDocFontFamilyCommand,
@@ -21,6 +23,7 @@ import {
 } from "@searsuite/sear-assembly-doc";
 import { SearToolbar } from "@searsuite/sear-plugin-web-toolbar";
 import { docToolbarMarkup, docToolbarStyles } from "./layout";
+import { mountDocTableSizePicker } from "./DocTableSizePicker";
 
 type Host = Pick<DocEditor, "commands" | "observations">;
 
@@ -40,21 +43,24 @@ const toggles = [
 export class SearWebDocToolbar extends SearToolbar {
   public static readonly symbol = Symbol.for("SearWebDocToolbar");
   readonly #editor: Host;
+  readonly #tableBlockActions: boolean;
   #root: HTMLElement | null = null;
   #style: HTMLStyleElement | null = null;
   readonly #unsubscribers: (() => void)[] = [];
   readonly #observers: ((state: InlineStyleState) => void)[] = [];
 
-  public constructor(editor: Host) {
+  /** Hosts can opt into the shared table block insertion controls. */
+  public constructor(editor: Host, options: { readonly tableBlockActions?: boolean } = {}) {
     super();
     this.#editor = editor;
+    this.#tableBlockActions = options.tableBlockActions ?? false;
   }
 
   public mount(target: unknown): void {
     this.destroy();
     const template = document.createElement("template");
     template.innerHTML = docToolbarMarkup;
-    const root = template.content.firstElementChild as HTMLElement;
+    const root = document.importNode(template.content.firstElementChild!, true) as HTMLElement;
     const { commands } = this.#editor;
 
     function control<T extends HTMLElement>(
@@ -99,6 +105,21 @@ export class SearWebDocToolbar extends SearToolbar {
     const redo = action("redo", commands.has(RedoDocCommand), () =>
       commands.run(RedoDocCommand, undefined)
     );
+    const insertTable = control<HTMLButtonElement>("insert-table",
+      this.#tableBlockActions && commands.has(InsertDocTableCommand));
+    if (insertTable) {
+      const picker = mountDocTableSizePicker(insertTable, (size) => {
+        commands.run(InsertDocTableCommand, size);
+        if (commands.has(FocusDocCommand)) commands.run(FocusDocCommand, undefined);
+      });
+      this.#unsubscribers.push(picker.destroy);
+      if (this.#editor.observations.has(DocSelectionObservation.id)) {
+        this.#unsubscribers.push(this.#editor.observations.subscribe(DocSelectionObservation, (state) => {
+          insertTable.disabled = state.selections.some((selection) => isDocTextSelection(selection) && !!selection.draft);
+          if (insertTable.disabled) picker.close();
+        }));
+      }
+    }
     if (undo) undo.disabled = true;
     if (redo) redo.disabled = true;
     if (this.#editor.observations.has(DocHistoryStatusObservation.id)) {

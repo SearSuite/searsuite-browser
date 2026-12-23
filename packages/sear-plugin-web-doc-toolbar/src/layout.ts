@@ -31,4 +31,5 @@ export const docToolbarMarkup = '<div class="sear-doc-tools" data-role="doc-tool
       ['#845200', 'Amber'], ['#14734a', 'Green'], ['#245bbc', 'Blue'], ['#7746a1', 'Purple']], 'color')),
   group('Paragraph', choice('line-spacing', 'Line spacing', values(['1', '1.15', '1.5', '2']), 'lineSpacing', false),
     choice('spacing-after', 'Space after paragraph', [['', 'Default'], ...[0, 4, 8, 12, 16, 24].map(n => [String(n), n + ' px'] as const)], 'spacingAfter', false)),
+  group('Insert', button('insert-table', 'Insert table', 'table')),
 ].join('') + '</div>';

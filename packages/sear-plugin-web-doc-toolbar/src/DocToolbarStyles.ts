@@ -21,4 +21,11 @@ export const docToolbarStyles = `
 .sear-doc-tools label { position: relative; }
 .sear-doc-tools .icon-choice select { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; opacity: 0; }
 .sear-doc-tools .icon-choice:focus-within, .sear-doc-tools button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.sear-doc-table-picker { position: fixed; z-index: 1000; padding: 10px; border: 1px solid #e2e7ef; border-radius: 10px; background: #fff; color: #263143; box-shadow: 0 8px 28px #23304426, 0 2px 6px #2330440d; font: 13px/1.4 system-ui, sans-serif; }
+.sear-doc-table-picker[hidden] { display: none; }
+.sear-doc-table-picker-grid { display: grid; grid-template-columns: repeat(10, 18px); gap: 3px; }
+.sear-doc-table-picker-grid button { width: 18px; height: 18px; padding: 0; border: 1px solid #d1d6df; border-radius: 2px; background: #fff; cursor: pointer; }
+.sear-doc-table-picker-grid button[data-highlighted="true"] { border-color: #7798ef; background: #dce7ff; }
+.sear-doc-table-picker-grid button:focus-visible { outline: 2px solid #3267fa; outline-offset: -2px; }
+.sear-doc-table-picker output { display: block; margin: 0 0 8px; color: #536075; font-variant-numeric: tabular-nums; }
 `;

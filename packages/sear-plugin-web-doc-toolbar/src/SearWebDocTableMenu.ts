@@ -40,6 +40,7 @@ const styles = `
 /** Optional Web host control for the actions contributed by the Doc table plugin. */
 export class SearWebDocTableMenu {
   readonly #editor: DocEditor;
+  readonly #tableBlockActions: boolean;
   #root: HTMLElement | undefined;
   #trigger: HTMLButtonElement | undefined;
   #panel: HTMLElement | undefined;
@@ -51,8 +52,9 @@ export class SearWebDocTableMenu {
   readonly #disposers: (() => void)[] = [];
 
   /** Creates an optional host menu for the supplied assembled Doc editor. */
-  public constructor(editor: DocEditor) {
+  public constructor(editor: DocEditor, options: { readonly tableBlockActions?: boolean } = {}) {
     this.#editor = editor;
+    this.#tableBlockActions = options.tableBlockActions ?? false;
   }
 
   /** Mounts the menu onto the editor surface and subscribes to selection and layout changes. */
@@ -239,6 +241,7 @@ export class SearWebDocTableMenu {
     this.#panel.setAttribute("aria-label", label);
     this.#panel.replaceChildren(title);
     for (const action of this.#last.actions) {
+      if (action.wholeTable && !this.#tableBlockActions) continue;
       const command = this.#editor.commands
         .getRegisteredCommands()
         .find((entry) => entry.id === action.commandId);
