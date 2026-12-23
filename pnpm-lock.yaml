@@ -2778,12 +2778,18 @@ importers:
       '@searsuite/sear-assembly-doc':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-assembly-doc
+      '@searsuite/sear-assembly-plugin':
+        specifier: workspace:*
+        version: link:../../../searsuite/packages/sear-assembly-plugin
       '@searsuite/sear-assembly-setup':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-assembly-setup
       '@searsuite/sear-domain-doc':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-domain-doc
+      '@searsuite/sear-foundation-di':
+        specifier: workspace:*
+        version: link:../../../searsuite/packages/sear-foundation-di
       '@searsuite/sear-plugin-web-toolbar':
         specifier: workspace:*
         version: link:../sear-plugin-web-toolbar
