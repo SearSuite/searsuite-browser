@@ -22,7 +22,10 @@ type Container = Parameters<NonNullable<SheetEditorAdapters['registerEnvironment
 type RenderContext = ReturnType<SheetEditorAdapters['createRenderContexts']>['renderContext'];
 
 /** Shared browser environment bindings for an editor-owned render surface. */
-export function createWebEditorAdapters(target: HTMLElement | SVGElement) {
+export function createWebEditorAdapters(
+  target: HTMLElement | SVGElement,
+  options?: { readonly keyboardEventTarget?: EventTarget },
+) {
   return {
     platform: BrowserPlatform,
     scroller: WebScroller,
@@ -33,7 +36,7 @@ export function createWebEditorAdapters(target: HTMLElement | SVGElement) {
     cursorEngine: WebCursorEngine,
     registerEnvironment(container: Container) {
       container.registerInstance(Scroller.ContainerSymbol, target);
-      container.registerInstance(WebKeyboardRouter.eventTargetSymbol, target.ownerDocument);
+      container.registerInstance(WebKeyboardRouter.eventTargetSymbol, options?.keyboardEventTarget ?? target.ownerDocument);
       container.registerInstance(WebPointerCapture.eventTargetSymbol, target.ownerDocument);
     },
   };
