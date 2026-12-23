@@ -5,7 +5,7 @@ import {
   AddWorkbookSheetCommand,
   ActivateWorkbookSheetCommand,
   RemoveWorkbookSheetCommand,
-  MoveWorkbookSheetCommand,
+  MoveWorkbookSheetRelativeCommand, HandleWorkbookTabDragCommand,
   RenameWorkbookSheetCommand,
 } from '@searsuite/sear-assembly-workbook-kernel';
 import { WorkbookSheetListObservation } from '@searsuite/sear-assembly-workbook-kernel';
@@ -188,9 +188,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
         button?.setAttribute('aria-pressed', String(editor.queries.run(ReadSheetFocusHighlightQuery, undefined)));
         return;
       }
-      if (this.#options.statusText !== undefined || !event.result?.pipeline.steps.some(
-        (step) => step.transaction?.operations.length,
-      )) return;
+      if (this.#options.statusText !== undefined || !(event.result?.execution.operationCount)) return;
       this.#cancelSelectionStatusUpdate();
       this.#selectionStatusTimeout = this.#platform.setTimeout(() => {
         this.#selectionStatusTimeout = null;
@@ -317,12 +315,9 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
       },
       onDeleteSheet: (sheetId) => workbook.commands.run(RemoveWorkbookSheetCommand, { sheetId }),
       onMoveSheet: (sheetId, targetSheetId, before) => {
-        const fromIndex = sheets.findIndex((sheet) => sheet.id === sheetId);
-        const targetIndex = sheets.findIndex((sheet) => sheet.id === targetSheetId);
-        if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
-        const toIndex = fromIndex < targetIndex ? targetIndex - (before ? 1 : 0) : targetIndex + (before ? 0 : 1);
-        if (toIndex !== fromIndex) workbook.commands.run(MoveWorkbookSheetCommand, { sheetId, toIndex });
+        workbook.commands.run(MoveWorkbookSheetRelativeCommand, { sheetId, targetSheetId, before });
       },
+      onTabDrag: (input) => workbook.commands.run(HandleWorkbookTabDragCommand, input).result,
     };
   }
 

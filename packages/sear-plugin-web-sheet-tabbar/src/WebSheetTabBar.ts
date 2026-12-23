@@ -2,6 +2,7 @@ const layersIcon = `<svg width="20" height="20" fill="none" viewBox="0 0 20 20">
 
 const plusIcon = `<svg width="20" height="20" fill="none" viewBox="0 0 20 20"><path d="M10 2.75v14.5M2.75 10h14.5" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/></svg>`;
 
+import { WorkbookTabDragPhase } from '@searsuite/sear-assembly-workbook-kernel';
 import { SheetTabBarAdapter } from './SheetTabBarAdapter';
 import type { SheetTabBarModel } from './SheetBottomBarModels';
 
@@ -13,7 +14,6 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
   #contextMenu: HTMLElement | null = null;
   #contextMenuDocument: Document | null = null;
   #contextMenuAnchor: HTMLElement | null = null;
-  #draggingSheetId: string | null = null;
   readonly #dismissContextMenuOnPointerDown = (event: Event) => {
     if (!this.#contextMenu?.contains(event.target as Node) && !this.#contextMenuAnchor?.contains(event.target as Node))
       this.#closeContextMenu();
@@ -37,13 +37,14 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
   }
 
   public update(model: SheetTabBarModel): void {
+    this.#model?.onTabDrag?.({ phase: WorkbookTabDragPhase.Cancel });
     this.#model = model;
     this.#render();
   }
 
   public destroy(): void {
     this.#closeContextMenu();
-    this.#draggingSheetId = null;
+    this.#model?.onTabDrag?.({ phase: WorkbookTabDragPhase.Cancel });
     if (this.#root?.parentNode) {
       this.#root.parentNode.removeChild(this.#root);
     }
@@ -56,7 +57,6 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
     if (!this.#container || !this.#model) return;
     const model = this.#model;
     this.#closeContextMenu();
-    this.#draggingSheetId = null;
     if (this.#root?.parentNode) {
       this.#root.parentNode.removeChild(this.#root);
     }
@@ -142,19 +142,20 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
           this.#openContextMenu(tab, sheet.id, sheet.name, beginRename);
         });
       }
-      if (model.onMoveSheet) {
+      if (model.onTabDrag) {
         tab.draggable = true;
         tab.addEventListener('dragstart', (event) => {
-          this.#draggingSheetId = sheet.id;
+          this.#model?.onTabDrag?.({ phase: WorkbookTabDragPhase.Begin, sheetId: sheet.id });
           if (event.dataTransfer) {
             event.dataTransfer.effectAllowed = 'move';
             event.dataTransfer.setData('text/plain', sheet.id);
           }
         });
         tab.addEventListener('dragover', (event) => {
-          if (!this.#draggingSheetId || this.#draggingSheetId === sheet.id) return;
-          event.preventDefault();
           const before = event.clientX < tab.getBoundingClientRect().left + tab.offsetWidth / 2;
+          const preview = this.#model?.onTabDrag?.({ phase: WorkbookTabDragPhase.Update, targetSheetId: sheet.id, before });
+          if (!preview) return;
+          event.preventDefault();
           tab.classList.toggle('sear-sheet-bottom-bar__tab--drop-before', before);
           tab.classList.toggle('sear-sheet-bottom-bar__tab--drop-after', !before);
         });
@@ -163,15 +164,12 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
         });
         tab.addEventListener('drop', (event) => {
           event.preventDefault();
-          if (this.#draggingSheetId && this.#draggingSheetId !== sheet.id) {
-            const before = event.clientX < tab.getBoundingClientRect().left + tab.offsetWidth / 2;
-            this.#model?.onMoveSheet?.(this.#draggingSheetId, sheet.id, before);
-          }
-          this.#draggingSheetId = null;
+          const before = event.clientX < tab.getBoundingClientRect().left + tab.offsetWidth / 2;
+          this.#model?.onTabDrag?.({ phase: WorkbookTabDragPhase.Release, targetSheetId: sheet.id, before });
           tab.classList.remove('sear-sheet-bottom-bar__tab--drop-before', 'sear-sheet-bottom-bar__tab--drop-after');
         });
         tab.addEventListener('dragend', () => {
-          this.#draggingSheetId = null;
+          this.#model?.onTabDrag?.({ phase: WorkbookTabDragPhase.Cancel });
           tabs.querySelectorAll('.sear-sheet-bottom-bar__tab--drop-before, .sear-sheet-bottom-bar__tab--drop-after')
             .forEach((node) => node.classList.remove('sear-sheet-bottom-bar__tab--drop-before', 'sear-sheet-bottom-bar__tab--drop-after'));
         });

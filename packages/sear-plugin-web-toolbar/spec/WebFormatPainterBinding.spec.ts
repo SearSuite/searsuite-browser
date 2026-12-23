@@ -24,6 +24,7 @@ it('binds single use, continuous painting, Escape, drag completion and teardown'
   bus.bind({
     executePipeline: (pipeline) => {
       pipeline.steps.forEach((step) => step.localAction?.());
+      pipeline.steps.forEach((step) => step.postCommit?.());
       pipeline.emitComplete();
     },
     applyEffect: () => undefined,

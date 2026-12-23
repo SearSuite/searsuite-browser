@@ -26,6 +26,14 @@ import {
  */
 @Injectable()
 export class WebTextInput extends TextInput {
+  public override readonly supportsProgrammaticCopy = true;
+
+  /** Requests a native copy so the existing clipboard event writes the registered formats. */
+  public override requestCopy(): void {
+    this.refocus();
+    this.#hiddenInput?.ownerDocument.execCommand('copy');
+  }
+
   #hiddenInput: HTMLInputElement | null = null;
   #isListening = false;
   #isComposing = false;

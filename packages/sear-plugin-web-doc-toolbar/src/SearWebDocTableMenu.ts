@@ -1,3 +1,4 @@
+import { docActionPanelStyles, renderDocActionPanel, navigateDocActionPanel, positionDocActionPanel, registerDocActionControl } from './DocActionMenuPanel';
 import { CommandExecutionPhase } from "@searsuite/sear-assembly-commands";
 import {
   ReadDocTableActionsQuery,
@@ -27,14 +28,7 @@ const styles = `
 .sear-doc-table-menu-trigger svg { max-width: 100%; max-height: 100%; }
 .sear-doc-table-menu-trigger:hover, .sear-doc-table-menu-trigger[aria-expanded="true"] { color: #343942; }
 .sear-doc-table-menu-trigger:focus-visible { outline: 2px solid #8299c5; outline-offset: 2px; }
-.sear-doc-table-menu-panel { position: fixed; width: 190px; box-sizing: border-box; border: 1px solid #e2e7ef; border-radius: 10px; background: #fff; box-shadow: 0 8px 28px #23304426, 0 2px 6px #2330440d; padding: 5px; pointer-events: auto; }
-.sear-doc-table-menu-title { padding: 6px 9px 5px; color: #697587; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-.sear-doc-table-menu-panel button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: #263143; border-radius: 5px; padding: 8px 10px; }
-.sear-doc-table-menu-panel button:hover:not(:disabled), .sear-doc-table-menu-panel button:focus-visible { background: #edf3ff; color: #315dd8; outline: none; }
-.sear-doc-table-menu-panel button[data-destructive="true"] { color: #bd3037; border-top: 1px solid #e2e7ef; border-radius: 0 0 5px 5px; }
-.sear-doc-table-menu-panel button[data-destructive="true"]:hover:not(:disabled) { color: #a82027; background: #fff0f0; }
-.sear-doc-table-menu-panel button[data-destructive="true"] + button { border-top: 1px solid #e2e7ef; }
-.sear-doc-table-menu-panel button:disabled { color: #a1a9b5; cursor: default; }
+${docActionPanelStyles}
 `;
 
 /** Optional Web host control for the actions contributed by the Doc table plugin. */
@@ -75,7 +69,7 @@ export class SearWebDocTableMenu {
     root.hidden = true;
     root.innerHTML = `<button type="button" class="sear-doc-table-menu-trigger" aria-label="Table actions" title="Table actions" aria-haspopup="menu" aria-expanded="false">
       <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m3 4.5 3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button><div class="sear-doc-table-menu-panel" role="menu" aria-label="Cell actions" hidden></div>`;
+    </button><div class="sear-doc-table-menu-panel sear-doc-action-panel" role="menu" aria-label="Cell actions" hidden></div>`;
     this.#root = root;
     this.#trigger = root.querySelector("button")!;
     this.#panel = root.querySelector<HTMLElement>('[role="menu"]')!;
@@ -84,6 +78,7 @@ export class SearWebDocTableMenu {
     document.head.append(style);
     document.body.append(root);
     this.#style = style;
+    this.#disposers.push(registerDocActionControl(root, view));
 
     root.addEventListener("mousedown", (event) => {
       event.preventDefault();
@@ -157,28 +152,7 @@ export class SearWebDocTableMenu {
       this.#open(true);
       return;
     }
-    if (
-      this.#panel?.hidden !== false ||
-      !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)
-    )
-      return;
-    const buttons = Array.from(
-      this.#panel.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")
-    );
-    if (!buttons.length) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const current = buttons.indexOf(
-      this.#panel.ownerDocument.activeElement as HTMLButtonElement
-    );
-    let index =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-        ? buttons.length - 1
-        : current + (event.key === "ArrowDown" ? 1 : -1);
-    if (index < 0) index = buttons.length - 1;
-    buttons[index % buttons.length].focus();
+    if (this.#panel?.hidden === false) navigateDocActionPanel(this.#panel, event);
   };
 
   #update(): void {
@@ -232,48 +206,25 @@ export class SearWebDocTableMenu {
 
   #open(focus = false): void {
     if (!this.#last || !this.#panel || !this.#trigger) return;
-    const document = this.#panel.ownerDocument;
-    const title = document.createElement("div");
-    title.className = "sear-doc-table-menu-title";
     const mode = this.#last.selection.mode;
     const label = mode === DocTableSelectionMode.Rows ? "Row actions" : mode === DocTableSelectionMode.Columns ? "Column actions" : "Cell actions";
-    title.textContent = label;
-    this.#panel.setAttribute("aria-label", label);
-    this.#panel.replaceChildren(title);
-    for (const action of this.#last.actions) {
-      if (action.wholeTable && !this.#tableBlockActions) continue;
-      const command = this.#editor.commands
-        .getRegisteredCommands()
-        .find((entry) => entry.id === action.commandId);
-      if (!command) continue;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.setAttribute("role", "menuitem");
-      button.textContent = action.label;
-      button.disabled = !action.enabled;
-      if (action.destructive) button.dataset["destructive"] = "true";
-      button.addEventListener("click", () => {
-        const current = this.#editor.queries.run(
-          ReadDocTableActionsQuery,
-          undefined
-        );
-        if (
-          JSON.stringify(current) !== JSON.stringify(this.#last) ||
-          !current?.actions.some(
-            (entry) => entry.commandId === action.commandId && entry.enabled
-          )
-        ) {
-          this.#close();
-          this.#schedule();
-          return;
-        }
+    const commands = this.#editor.commands.getRegisteredCommands();
+    const actions = this.#last.actions.filter((action) =>
+      (!action.wholeTable || this.#tableBlockActions) && commands.some((entry) => entry.id === action.commandId));
+    renderDocActionPanel(this.#panel, label, actions, (action) => {
+      const current = this.#editor.queries.run(ReadDocTableActionsQuery, undefined);
+      const command = commands.find((entry) => entry.id === action.commandId);
+      if (JSON.stringify(current) !== JSON.stringify(this.#last) ||
+        !current?.actions.some((entry) => entry.commandId === action.commandId && entry.enabled) || !command) {
         this.#close();
-        this.#editor.commands.run(command, undefined);
-        this.#focusEditor();
         this.#schedule();
-      });
-      this.#panel.append(button);
-    }
+        return;
+      }
+      this.#close();
+      this.#editor.commands.run(command, undefined);
+      this.#focusEditor();
+      this.#schedule();
+    });
     this.#panel.hidden = false;
     this.#trigger.setAttribute("aria-expanded", "true");
     this.#positionPanel();
@@ -285,15 +236,7 @@ export class SearWebDocTableMenu {
 
   #positionPanel(): void {
     if (this.#panel?.hidden !== false || !this.#trigger) return;
-    const trigger = this.#trigger.getBoundingClientRect();
-    const { width, height } = this.#panel.getBoundingClientRect();
-    const x = Math.min(trigger.left, window.innerWidth - width - 8);
-    const y =
-      trigger.bottom + height + 6 > window.innerHeight
-        ? trigger.top - height - 6
-        : trigger.bottom + 6;
-    this.#panel.style.left = `${Math.max(8, x)}px`;
-    this.#panel.style.top = `${Math.max(8, y)}px`;
+    positionDocActionPanel(this.#panel, this.#trigger.getBoundingClientRect());
   }
 
   #close(): void {

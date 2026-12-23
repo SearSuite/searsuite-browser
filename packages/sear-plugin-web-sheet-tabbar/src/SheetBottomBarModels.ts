@@ -1,3 +1,5 @@
+import { type WorkbookTabDragInput, type WorkbookSheetRelativeMove } from '@searsuite/sear-assembly-workbook-kernel';
+
 /** Stable sheet item data shared by all tab-bar renderers. */
 export interface SheetTabBarItem {
   readonly id: string;
@@ -13,6 +15,8 @@ export interface SheetTabBarModel {
   readonly onActivateSheetClick: (sheetId: string) => void;
   readonly onRenameSheet?: (sheetId: string, name: string) => string | null;
   readonly onDeleteSheet?: (sheetId: string) => void;
+  /** Dispatches a tab gesture and reads the current valid drop destination. */
+  readonly onTabDrag?: (input: WorkbookTabDragInput) => WorkbookSheetRelativeMove | null;
   readonly onMoveSheet?: (sheetId: string, targetSheetId: string, before: boolean) => void;
 }
 

@@ -360,6 +360,10 @@ describe('SearWebBottomBar', () => {
     bottomBar.mount(target, { workbook: { editor: workbook, createSheetState: () => ({} as SheetDocumentState) } });
     const visibleNames = () =>
       Array.from(target.querySelectorAll('.sear-sheet-bottom-bar__tab')).map((node) => node.textContent);
+    const trace: string[] = [];
+    const unsubscribe = workbook.commands.subscribe((event) => {
+      if (event.phase === 'started') trace.push(event.id);
+    });
     try {
       target.querySelector<HTMLElement>('.sear-sheet-bottom-bar__add')?.click();
       const newTab = target.querySelector<HTMLElement>('[data-sheet-id="sheet-4"]')!;
@@ -367,8 +371,13 @@ describe('SearWebBottomBar', () => {
       newTab.dispatchEvent(new MouseEvent('dragstart', { bubbles: true }));
       firstTab.dispatchEvent(new MouseEvent('dragover', { bubbles: true, cancelable: true, clientX: -1 }));
       expect(firstTab.classList.contains('sear-sheet-bottom-bar__tab--drop-before')).toBe(true);
+      expect(trace.filter((id) => id === 'workbook.tabDrag').length).toBeGreaterThanOrEqual(2);
+      expect(trace).not.toContain('workbook.moveSheet');
+      expect(visibleNames()).toEqual(['Sheet1', 'Sheet2', 'Sheet3']);
       firstTab.dispatchEvent(new MouseEvent('drop', { bubbles: true, cancelable: true, clientX: -1 }));
       expect(visibleNames()).toEqual(['Sheet3', 'Sheet1', 'Sheet2']);
+      expect(trace.filter((id) => id === 'workbook.moveSheet')).toHaveLength(1);
+      expect(trace).toContain('workbook.moveSheetRelative');
       expect(workbook.sheets.getActiveId()).toBe('sheet-4');
 
       target
@@ -385,6 +394,7 @@ describe('SearWebBottomBar', () => {
         'sheet-3',
       ]);
     } finally {
+      unsubscribe();
       bottomBar.destroy();
       workbook.destroy();
     }
