@@ -2,6 +2,13 @@
 
 Changes intended for users of this repository are recorded here. See [Versioning and compatibility](VERSIONING.md) for the release policy.
 
+## 0.0.9 — 2026-12-23
+
+- Refresh copyright notices and align Browser packages with the coordinated Core release.
+- Add contextual document table row and column menus.
+- Support scoped keyboard routing, cancellable pointer capture, Alt modifiers and resize cursors.
+- Improve SVG path construction and embedded Canvas image scaling.
+
 ## 0.0.7 — 2026-12-19
 
 - Reuse shared browser host adapters, dialogs and rendering utilities.
