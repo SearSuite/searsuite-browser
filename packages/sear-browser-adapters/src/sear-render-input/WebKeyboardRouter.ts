@@ -382,9 +382,10 @@ export class WebKeyboardRouter extends KeyboardRouter {
       this.#handlers.onTab
     ) {
       if (event.isComposing || event.keyCode === 229) return;
-      this.#handlers.onTab?.(event.shiftKey);
-      event.preventDefault();
-      event.stopPropagation();
+      if (this.#handlers.onTab(event.shiftKey) !== false) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       return;
     }
     if (

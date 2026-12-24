@@ -49,6 +49,8 @@ describe("WebKeyboardRouter", () => {
           dispatchKey(target, { key: "Tab", shiftKey }).defaultPrevented
         ).toBe(true);
         expect(onTab).toHaveBeenCalledWith(shiftKey);
+        router.subscribe({ onTab: () => false });
+        expect(dispatchKey(target, { key: "Tab", shiftKey }).defaultPrevented).toBe(false);
       } finally {
         router.stopListener();
       }
