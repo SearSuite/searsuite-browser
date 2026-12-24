@@ -1,3 +1,4 @@
+import { readWebClipboardFormat } from '@searsuite/sear-browser-adapters';
 import {
   SHEET_CLIPBOARD_MIME_TYPE,
   decodeSheetClipboardFormats,
@@ -18,30 +19,8 @@ export class WebSheetClipboard extends SheetClipboard {
   public async read(): Promise<SheetClipboardPayload | null> {
     const clipboard = globalThis.navigator?.clipboard;
     if (!clipboard) return null;
-    const extendedClipboard = clipboard as Clipboard & { read?: () => Promise<ClipboardItems> };
-    if (extendedClipboard.read) {
-      try {
-        const items = await extendedClipboard.read();
-        for (const item of items) {
-          const structuredType = item.types.find(
-            (type) => type === WEB_SHEET_CLIPBOARD_MIME_TYPE || type === SHEET_CLIPBOARD_MIME_TYPE,
-          );
-          if (!structuredType) continue;
-          let structured: string | undefined;
-          try {
-            const blob = await item.getType(structuredType);
-            structured = await blob.text();
-          } catch {
-            structured = void 0;
-          }
-          const plainText = item.types.includes('text/plain') ? await (await item.getType('text/plain')).text() : '';
-          return decodeSheetClipboardFormats({ 'text/plain': plainText, [SHEET_CLIPBOARD_MIME_TYPE]: structured ?? '' });
-        }
-      } catch {
-        // Some browsers expose read() but reject it without permission or
-        // custom-format support. Fall through to the broadly supported API.
-      }
-    }
+    const data = await readWebClipboardFormat(clipboard, SHEET_CLIPBOARD_MIME_TYPE);
+    if (data) return decodeSheetClipboardFormats(data.formats);
     const plainText = await clipboard.readText();
     if (!plainText.length) return null;
     return this.#lastWritten?.plainText === plainText ? this.#lastWritten : { plainText };

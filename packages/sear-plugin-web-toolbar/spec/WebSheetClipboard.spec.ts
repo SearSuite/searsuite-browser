@@ -54,6 +54,16 @@ describe('WebSheetClipboard', () => {
     expect(await clipboard.read()).toEqual({ plainText: 'external' });
   });
 
+  it('reads the web custom range and plain text from the same item', async () => {
+    const range = { kind: 'searsuite.sheet-range', version: 3, source: [1, 2], rows: [[null]], formats: [[null]],
+      ownerFormats: [{ id: 'sheet.cellFill', portable: { width: 1, height: 1, values: [[0, '#ffaa00']] } }] };
+    const type = 'web application/x-searsuite-sheet-range';
+    const read = async () => [{ types: ['text/plain', type],
+      getType: async (name: string) => ({ text: async () => name === type ? JSON.stringify(range) : 'item text' }) }];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { read } });
+    await expect(new WebSheetClipboard().read()).resolves.toEqual({ plainText: 'item text', structured: range });
+  });
+
   it('falls back to readText when the extended read API is unavailable', async () => {
     const read = jest.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
     const readText = jest.fn().mockResolvedValue('A\tB');

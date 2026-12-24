@@ -20,6 +20,7 @@ export { WebCursorEngine } from "./sear-render-cursor/WebCursorEngine";
 export { WebEventRegistrar } from "./sear-render-event-engine/WebEventRegistrar";
 export { WebKeyboardRouter } from "./sear-render-input/WebKeyboardRouter";
 export { WebPointerCapture } from "./sear-render-input/WebPointerCapture";
+export { readWebClipboardFormat } from "./sear-render-input/readWebClipboardFormat";
 export { WebTextInput } from "./sear-render-input/WebTextInput";
 export { WebTextShaper } from "./sear-render-metrics/WebTextShaper";
 export {

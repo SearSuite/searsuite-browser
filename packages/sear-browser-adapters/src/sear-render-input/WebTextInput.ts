@@ -1,3 +1,4 @@
+import { readWebClipboardFormat } from "./readWebClipboardFormat";
 import { Injectable } from "@searsuite/sear-foundation-di";
 import { KeyboardKey } from "@searsuite/sear-foundation-keymap";
 import { TextInput } from "@searsuite/sear-render-input";
@@ -48,6 +49,7 @@ export class WebTextInput extends TextInput {
   readonly #boundHandleCut: EventListener;
   readonly #boundHandleCopy: EventListener;
   #clipboardHandlers: TextClipboardHandlers | null = null;
+  #pasteRevision = 0;
 
   // ─── Hooks wired by SheetCellEditorPlugin ─────────────────────────────────
   /** Handles the input lifecycle event. */
@@ -173,6 +175,7 @@ export class WebTextInput extends TextInput {
       "keydown",
       this.#boundHandleComposingKeydown
     );
+    this.#pasteRevision++;
     this.#hiddenInput?.remove();
     this.#hiddenInput = null;
     this.#isComposing = false;
@@ -282,6 +285,7 @@ export class WebTextInput extends TextInput {
 
   #handleInput(event: Event): void {
     if (this.#isComposing) return;
+    this.#pasteRevision++;
     const text = this.#hiddenInput?.value ?? "";
     if (this.#hiddenInput) this.#hiddenInput.value = "";
     if (text) this.onTextInput?.({ kind: TextInputKind.Text, text });
@@ -317,7 +321,23 @@ export class WebTextInput extends TextInput {
         formats["text/plain"] =
           event.clipboardData.getData("text/plain") ||
           event.clipboardData.getData("text");
-      this.#clipboardHandlers.onPaste({ formats });
+      const handlers = this.#clipboardHandlers;
+      const revision = ++this.#pasteRevision;
+      const input = this.#hiddenInput;
+      const request = event.isTrusted && Object.keys(formats).length === 1 && "text/plain" in formats
+        ? handlers.capturePasteFormat?.() : undefined;
+      const clipboard = input?.ownerDocument.defaultView?.navigator.clipboard;
+      if (request && clipboard?.read) {
+        void readWebClipboardFormat(clipboard, request.type).then((data) => {
+          if (revision !== this.#pasteRevision || this.#clipboardHandlers !== handlers ||
+              this.#hiddenInput !== input || input?.ownerDocument.activeElement !== input || !request.isCurrent()) return;
+          if (data && data.formats["text/plain"] === formats["text/plain"])
+            formats[request.type] = data.formats[request.type]!;
+          handlers.onPaste?.({ formats });
+        });
+        return;
+      }
+      handlers.onPaste?.({ formats });
       return;
     }
     const text = event.clipboardData?.getData("text") || "";
