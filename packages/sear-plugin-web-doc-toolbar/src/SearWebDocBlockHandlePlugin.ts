@@ -9,6 +9,7 @@ import {
 } from '@searsuite/sear-assembly-setup';
 import { PluginKey } from '@searsuite/sear-assembly-plugin';
 import { Injectable } from '@searsuite/sear-foundation-di';
+import { docIcons } from './DocToolbarIcons';
 import { docActionPanelStyles, isDocActionControlOf, navigateDocActionPanel, positionDocActionPanel, registerDocActionControl, renderDocActionPanel } from './DocActionMenuPanel';
 
 const gripSize = 25;
@@ -61,7 +62,7 @@ export class SearWebDocBlockHandlePlugin extends DocView {
     root.className = 'sear-doc-block-menu';
     root.hidden = true;
     root.innerHTML = `<button type="button" class="sear-doc-block-grip" aria-label="Block actions" aria-haspopup="menu" aria-expanded="false">
-      <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><g fill="currentColor"><circle cx="4.5" cy="3.5" r="1.3"/><circle cx="9.5" cy="3.5" r="1.3"/><circle cx="4.5" cy="8" r="1.3"/><circle cx="9.5" cy="8" r="1.3"/><circle cx="4.5" cy="12.5" r="1.3"/><circle cx="9.5" cy="12.5" r="1.3"/></g></svg>
+      ${docIcons.blockHandle}
     </button><div class="sear-doc-action-panel" role="menu" aria-label="Block actions" hidden></div>`;
     const style = document.createElement('style');
     style.textContent = styles;
