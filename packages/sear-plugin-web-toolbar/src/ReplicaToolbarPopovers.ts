@@ -513,6 +513,18 @@ function openSubmenu(
     ? right : rect.left - popover.offsetWidth - 8, rect.top);
 }
 
+/** Creates the shared fill swatches for a host-owned formatting panel. */
+export function createCellFillPalette(apply: (color: string | null) => void): HTMLElement {
+  const palette = renderPalette('fillColor', 'Cell background color', transparentFillColors.filter(({ value }) => value !== 'transparent'),
+    (_label, value) => apply(value), () => {});
+  const clear = palette.ownerDocument.createElement('button');
+  clear.type = 'button';
+  clear.textContent = 'No fill';
+  clear.addEventListener('click', () => apply(null));
+  palette.append(clear);
+  return palette;
+}
+
 function renderPalette(
   key: string,
   title: string,
@@ -538,6 +550,7 @@ function renderPalette(
     swatch.dataset['testid'] = `toolbar-color-${key}-${color.label}`;
     swatch.dataset['colorValue'] = color.value ?? '';
     swatch.title = color.label;
+    swatch.setAttribute('aria-label', color.label);
     preserveEditorSelection(swatch);
     if (color.value) swatch.style.background = color.value;
     else swatch.classList.add('sear-toolbar-color-swatch-default');

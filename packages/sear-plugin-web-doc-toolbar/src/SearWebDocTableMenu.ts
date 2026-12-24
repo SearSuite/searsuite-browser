@@ -1,15 +1,21 @@
+import { CELL_BORDER_MENU_CSS, CELL_FILL_PALETTE_CSS, WebCellBorderMenu, createCellFillPalette } from '@searsuite/sear-plugin-web-toolbar';
 import { docActionPanelStyles, renderDocActionPanel, navigateDocActionPanel, positionDocActionPanel, registerDocActionControl } from './DocActionMenuPanel';
 import { CommandExecutionPhase } from "@searsuite/sear-assembly-commands";
 import {
   ReadDocTableActionsQuery,
+  FormatDocTableCellsCommand,
+  SheetVerticalAlignment,
+  type DocTableCellFormatInput,
+  type SheetCellFill,
   type DocTableActionSelection,
 } from "@searsuite/sear-assembly-doc";
-import { DocTableSelectionMode } from "@searsuite/sear-domain-doc";
+import { DocTableCellFormatAttribute, DocTableSelectionMode } from "@searsuite/sear-domain-doc";
 import {
   DocViewCapability,
   DocVirtualLayoutObservation,
   FocusDocCommand,
   ReadDocTableActionBoundsQuery,
+  ReadRenderedDocTableCellAlignmentQuery,
   type DocEditor,
 } from "@searsuite/sear-assembly-setup";
 
@@ -18,7 +24,15 @@ const triggerHeight = 20;
 const triggerInset = 2;
 const headerTriggerWidth = 16;
 
+const formatActions = [
+  { attribute: DocTableCellFormatAttribute.Fill, label: 'Cell background color', enabled: true },
+  { attribute: DocTableCellFormatAttribute.Border, label: 'Borders', enabled: true },
+  { attribute: DocTableCellFormatAttribute.VerticalAlignment, label: 'Vertical alignment', enabled: true },
+] as const;
+
 const styles = `
+${CELL_BORDER_MENU_CSS}
+${CELL_FILL_PALETTE_CSS}
 .sear-doc-table-menu { position: fixed; z-index: 1000; pointer-events: none; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #263143; }
 .sear-doc-table-menu[hidden], .sear-doc-table-menu [hidden] { display: none; }
 .sear-doc-table-menu button { font: inherit; cursor: pointer; }
@@ -29,6 +43,11 @@ const styles = `
 .sear-doc-table-menu-trigger:hover, .sear-doc-table-menu-trigger[aria-expanded="true"] { color: #343942; }
 .sear-doc-table-menu-trigger:focus-visible { outline: 2px solid #8299c5; outline-offset: 2px; }
 ${docActionPanelStyles}
+.sear-doc-table-menu-panel[data-format="true"] { width: max-content; min-width: 170px; max-width: calc(100vw - 16px); }
+.sear-doc-table-menu-panel .sear-toolbar-color-swatch { width: 20px; height: 20px; padding: 0; border: 1px solid #16192024; }
+.sear-doc-table-menu-panel .sear-toolbar-color-swatch:hover, .sear-doc-table-menu-panel .sear-toolbar-color-swatch:focus-visible { outline: 2px solid #386ef6; }
+.sear-doc-table-menu-panel .sear-cell-border-menu { position: static; border: 0; box-shadow: none; }
+.sear-doc-table-menu-panel [aria-checked="true"]::after { content: '✓'; margin-inline-start: 20px; color: #315dd8; }
 `;
 
 /** Optional Web host control for the actions contributed by the Doc table plugin. */
@@ -43,6 +62,7 @@ export class SearWebDocTableMenu {
   #last: DocTableActionSelection | null = null;
   #frame: number | undefined;
   #pointerDown = false;
+  readonly #border = new WebCellBorderMenu();
   readonly #disposers: (() => void)[] = [];
 
   /** Creates an optional host menu for the supplied assembled Doc editor. */
@@ -81,7 +101,7 @@ export class SearWebDocTableMenu {
     this.#disposers.push(registerDocActionControl(root, view));
 
     root.addEventListener("mousedown", (event) => {
-      event.preventDefault();
+      if (!(event.target instanceof HTMLElement && event.target.closest('input, select'))) event.preventDefault();
       event.stopPropagation();
     });
     root.addEventListener("mouseup", (event) => event.stopPropagation());
@@ -152,7 +172,7 @@ export class SearWebDocTableMenu {
       this.#open(true);
       return;
     }
-    if (this.#panel?.hidden === false) navigateDocActionPanel(this.#panel, event);
+    if (this.#panel?.hidden === false && !(event.target instanceof HTMLSelectElement)) navigateDocActionPanel(this.#panel, event);
   };
 
   #update(): void {
@@ -211,7 +231,14 @@ export class SearWebDocTableMenu {
     const commands = this.#editor.commands.getRegisteredCommands();
     const actions = this.#last.actions.filter((action) =>
       (!action.wholeTable || this.#tableBlockActions) && commands.some((entry) => entry.id === action.commandId));
-    renderDocActionPanel(this.#panel, label, actions, (action) => {
+    const formatting = this.#last.selection.mode === DocTableSelectionMode.Cells &&
+      this.#editor.queries.has(ReadRenderedDocTableCellAlignmentQuery) && this.#editor.commands.has(FormatDocTableCellsCommand);
+    delete this.#panel.dataset['format'];
+    renderDocActionPanel(this.#panel, label, [...actions, ...(formatting ? formatActions : [])], (action) => {
+      if ('attribute' in action) {
+        this.#openFormat(action.attribute);
+        return;
+      }
       const current = this.#editor.queries.run(ReadDocTableActionsQuery, undefined);
       const command = commands.find((entry) => entry.id === action.commandId);
       if (JSON.stringify(current) !== JSON.stringify(this.#last) ||
@@ -234,9 +261,54 @@ export class SearWebDocTableMenu {
         ?.focus();
   }
 
+  #openFormat(attribute: DocTableCellFormatAttribute): void {
+    const panel = this.#panel;
+    const target = this.#last;
+    if (!panel || !target) return;
+    const document = panel.ownerDocument;
+    const apply = (input: DocTableCellFormatInput) => {
+      const current = this.#editor.queries.run(ReadDocTableActionsQuery, undefined);
+      this.#close();
+      if (JSON.stringify(current?.selection) === JSON.stringify(target.selection))
+        this.#editor.commands.run(FormatDocTableCellsCommand, input);
+      this.#focusEditor();
+      this.#schedule();
+    };
+    panel.dataset['format'] = 'true';
+    if (attribute === DocTableCellFormatAttribute.Fill) {
+      panel.setAttribute('aria-label', 'Cell background color');
+      panel.replaceChildren(createCellFillPalette((fill) => apply({ attribute, fill: fill as SheetCellFill | null })));
+    } else if (attribute === DocTableCellFormatAttribute.Border) {
+      panel.setAttribute('aria-label', 'Borders');
+      panel.replaceChildren(this.#border.createPanel(document, (preset, stroke) => apply({ attribute, preset, stroke }),
+        { showLabels: true, clearLabel: 'Clear borders' }));
+    } else {
+      const current = this.#editor.queries.run(ReadRenderedDocTableCellAlignmentQuery, target.selection.tablePath);
+      const alignments = [
+        { label: 'Top', value: SheetVerticalAlignment.Top, enabled: true },
+        { label: 'Center', value: SheetVerticalAlignment.Center, enabled: true },
+        { label: 'Bottom', value: SheetVerticalAlignment.Bottom, enabled: true },
+      ];
+      renderDocActionPanel(panel, 'Vertical alignment', alignments, ({ value }) => apply({ attribute, alignment: value }));
+      panel.querySelectorAll('button').forEach((button, index) => {
+        button.setAttribute('role', 'menuitemradio');
+        button.setAttribute('aria-checked', String(alignments[index].value === current));
+      });
+    }
+    this.#positionPanel();
+    panel.querySelector<HTMLButtonElement>('button')?.focus();
+  }
+
   #positionPanel(): void {
     if (this.#panel?.hidden !== false || !this.#trigger) return;
-    positionDocActionPanel(this.#panel, this.#trigger.getBoundingClientRect());
+    const anchor = this.#trigger.getBoundingClientRect();
+    const view = this.#panel.ownerDocument.defaultView!;
+    if (this.#panel.dataset['format'] === 'true' && anchor.right + this.#panel.offsetWidth + 14 <= view.innerWidth) {
+      this.#panel.style.left = `${anchor.right + 6}px`;
+      this.#panel.style.top = `${Math.max(8, Math.min(anchor.top, view.innerHeight - this.#panel.offsetHeight - 8))}px`;
+      return;
+    }
+    positionDocActionPanel(this.#panel, anchor);
   }
 
   #close(): void {

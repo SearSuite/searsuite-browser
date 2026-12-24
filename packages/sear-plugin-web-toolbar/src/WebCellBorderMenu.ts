@@ -67,24 +67,46 @@ export class WebCellBorderMenu {
     }
     this.close();
     this.#anchor = anchor;
-    const root = document.createElement('div');
+    const root = this.createPanel(anchor.ownerDocument, (preset, stroke) => {
+      apply(preset, stroke);
+      this.close();
+    });
     this.#root = root;
+    document.body.appendChild(root);
+    const rect = anchor.getBoundingClientRect();
+    root.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - root.offsetWidth - 8))}px`;
+    root.style.top = `${Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - root.offsetHeight - 8))}px`;
+    document.addEventListener('pointerdown', this.#handleOutside);
+    document.addEventListener('keydown', this.#handleKey, true);
+    root.querySelector<HTMLButtonElement>('button')?.focus();
+  }
+
+  /** Builds the same controls for a host that owns the outer popover lifecycle. */
+  public createPanel(
+    document: Document,
+    apply: (preset: SheetBorderPreset, stroke: SheetBorderStroke) => void,
+    options: { readonly showLabels?: boolean; readonly clearLabel?: string } = {},
+  ): HTMLElement {
+    const root = document.createElement('div');
     root.className = 'sear-cell-border-menu';
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-label', 'Cell borders');
     root.addEventListener('pointerdown', (event) => event.stopPropagation());
     const grid = document.createElement('div');
     grid.className = 'sear-cell-border-presets';
+    if (options.showLabels) grid.dataset['labeled'] = 'true';
     for (const item of PRESETS) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.title = item.label;
-      button.setAttribute('aria-label', item.label);
+      const label = item.preset === SheetBorderPreset.None ? options.clearLabel ?? item.label : item.label;
+      button.title = label;
+      button.setAttribute('aria-label', label);
       button.dataset['borderPreset'] = item.preset;
       button.innerHTML = item.icon ?? presetIcon(item.segments);
+      if (options.showLabels) button.append(document.createTextNode(label));
       button.addEventListener('click', () => {
         this.#preset = item.preset;
-        this.applyCurrent(apply);
+        apply(item.preset, { color: this.#color, style: this.#style });
       });
       grid.appendChild(button);
     }
@@ -133,14 +155,8 @@ export class WebCellBorderMenu {
     styleLabel.appendChild(select);
     controls.append(colorLabel, styleLabel, preview);
     root.append(grid, controls);
-    document.body.appendChild(root);
-    const rect = anchor.getBoundingClientRect();
-    root.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - root.offsetWidth - 8))}px`;
-    root.style.top = `${Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - root.offsetHeight - 8))}px`;
-    document.addEventListener('pointerdown', this.#handleOutside);
-    document.addEventListener('keydown', this.#handleKey, true);
     updatePreview();
-    grid.querySelector<HTMLButtonElement>('button')?.focus();
+    return root;
   }
 
   /** Removes acquired nodes and event listeners on close or toolbar teardown. */

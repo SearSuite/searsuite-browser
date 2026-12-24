@@ -1,14 +1,13 @@
-/** CSS injected by SearWebToolbar for the web toolbar and its popovers. */
-export const TOOLBAR_CSS = `
-.sear-sheet-context-menu { position: fixed; z-index: 10020; min-width: 148px; padding: 4px; background: #fff; color: #222; border: 1px solid #dcdde5; border-radius: 6px; box-shadow: 0 8px 24px #0002; font: 13px sans-serif; }
-.sear-sheet-context-menu button { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 3px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
-.sear-sheet-context-menu button:hover, .sear-sheet-context-menu button:focus-visible { background: #eef3ff; outline: 0; }
-.sear-cell-border-menu { position: fixed; z-index: 10000; display: flex; gap: 16px; box-sizing: border-box; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; padding: 12px; background: #fff; color: #222; border: 1px solid #dcdde5; border-radius: 8px; box-shadow: 0 8px 24px #0002; font: 14px sans-serif; }
+/** Styles shared by Sheet and Doc formatting controls. */
+export const CELL_BORDER_MENU_CSS = `.sear-cell-border-menu { position: fixed; z-index: 10000; display: flex; gap: 16px; box-sizing: border-box; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; padding: 12px; background: #fff; color: #222; border: 1px solid #dcdde5; border-radius: 8px; box-shadow: 0 8px 24px #0002; font: 14px sans-serif; }
 .sear-cell-border-presets { display: grid; grid-template-columns: repeat(3, 42px); gap: 4px; }
 .sear-cell-border-presets button { width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: #303438; cursor: pointer; }
 .sear-cell-border-presets button:hover { background: #eef0f2; }
 .sear-cell-border-presets button svg { width: 28px; height: 28px; }
 .sear-cell-border-presets button:focus-visible { outline: 2px solid #386ef6; }
+.sear-cell-border-presets[data-labeled="true"] { grid-template-columns: 1fr; }
+.sear-cell-border-presets[data-labeled="true"] button { width: auto; height: 26px; display: flex; gap: 7px; padding: 3px 7px; white-space: nowrap; }
+.sear-cell-border-presets[data-labeled="true"] svg { width: 16px; height: 16px; }
 .sear-cell-border-controls { width: 164px; display: flex; flex-direction: column; gap: 16px; }
 .sear-cell-border-controls label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sear-cell-border-controls input { width: 114px; height: 32px; padding: 3px; border: 1px solid #dcdde5; border-radius: 4px; background: white; cursor: pointer; }
@@ -18,7 +17,73 @@ export const TOOLBAR_CSS = `
   .sear-cell-border-menu { flex-direction: column; box-sizing: border-box; width: calc(100vw - 16px); }
   .sear-cell-border-presets { grid-template-columns: repeat(5, 42px); }
   .sear-cell-border-controls { width: 100%; }
+}`;
+export const CELL_FILL_PALETTE_CSS = `.sear-toolbar-color-menu {
+    padding: 10px;
+    color: rgba(23, 24, 28, 0.82);
+    font-size: 13px;
+    font-weight: 400;
 }
+
+.sear-toolbar-color-title {
+    height: 22px;
+    padding: 0 2px;
+    color: rgba(23, 24, 28, 0.62);
+    font-size: 12px;
+    line-height: 22px;
+}
+
+.sear-toolbar-color-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 20px);
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.sear-toolbar-color-swatch {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid rgba(23, 26, 29, 0.14);
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72);
+    cursor: default;
+}
+
+.sear-toolbar-color-swatch:hover {
+    border-color: rgba(37, 108, 251, 0.82);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.72),
+        0 0 0 2px rgba(37, 108, 251, 0.12);
+}
+
+.sear-toolbar-color-swatch-selected {
+    outline: 2px solid #256cfb;
+    outline-offset: 1px;
+}
+
+.sear-toolbar-color-swatch-default {
+    position: relative;
+    background: #fff;
+}
+
+.sear-toolbar-color-swatch-default::after {
+    position: absolute;
+    top: 9px;
+    left: 1px;
+    width: 18px;
+    height: 1px;
+    background: #fe0300;
+    content: '';
+    transform: rotate(-45deg);
+}`;
+
+/** CSS injected by SearWebToolbar for the web toolbar and its popovers. */
+export const TOOLBAR_CSS = `
+.sear-sheet-context-menu { position: fixed; z-index: 10020; min-width: 148px; padding: 4px; background: #fff; color: #222; border: 1px solid #dcdde5; border-radius: 6px; box-shadow: 0 8px 24px #0002; font: 13px sans-serif; }
+.sear-sheet-context-menu button { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 3px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.sear-sheet-context-menu button:hover, .sear-sheet-context-menu button:focus-visible { background: #eef3ff; outline: 0; }
+${CELL_BORDER_MENU_CSS}
 .sear-toolbar {
     --wd3-level-1: rgba(23, 24, 28, 0.94);
     --wd3-level-2: rgba(23, 24, 28, 0.62);
@@ -487,66 +552,7 @@ export const TOOLBAR_CSS = `
     color: rgba(37, 108, 251, 0.95);
 }
 
-.sear-toolbar-color-menu {
-    padding: 10px;
-    color: rgba(23, 24, 28, 0.82);
-    font-size: 13px;
-    font-weight: 400;
-}
-
-.sear-toolbar-color-title {
-    height: 22px;
-    padding: 0 2px;
-    color: rgba(23, 24, 28, 0.62);
-    font-size: 12px;
-    line-height: 22px;
-}
-
-.sear-toolbar-color-grid {
-    display: grid;
-    grid-template-columns: repeat(8, 20px);
-    gap: 6px;
-    margin-top: 4px;
-}
-
-.sear-toolbar-color-swatch {
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: 1px solid rgba(23, 26, 29, 0.14);
-    border-radius: 4px;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72);
-    cursor: default;
-}
-
-.sear-toolbar-color-swatch:hover {
-    border-color: rgba(37, 108, 251, 0.82);
-    box-shadow:
-        inset 0 0 0 1px rgba(255, 255, 255, 0.72),
-        0 0 0 2px rgba(37, 108, 251, 0.12);
-}
-
-.sear-toolbar-color-swatch-selected {
-    outline: 2px solid #256cfb;
-    outline-offset: 1px;
-}
-
-.sear-toolbar-color-swatch-default {
-    position: relative;
-    background: #fff;
-}
-
-.sear-toolbar-color-swatch-default::after {
-    position: absolute;
-    top: 9px;
-    left: 1px;
-    width: 18px;
-    height: 1px;
-    background: #fe0300;
-    content: '';
-    transform: rotate(-45deg);
-}
-
+${CELL_FILL_PALETTE_CSS}
 .sear-toolbar-insert-popover .wd3-shortcuts {
     display: inline-flex;
     align-items: center;
