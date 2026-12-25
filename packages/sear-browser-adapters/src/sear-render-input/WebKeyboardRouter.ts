@@ -174,6 +174,12 @@ export class WebKeyboardRouter extends KeyboardRouter {
     ) {
       this.#endNavigationArmed = false;
     }
+    if ((event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey && !event.isComposing &&
+        /^Digit[0-9]$/.test(event.code) && this.#handlers.onTextBlockShortcut?.(Number(event.code.slice(5)))) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
       const key = event.key.toLowerCase();
       if (key === KeyboardKey.Undo) {

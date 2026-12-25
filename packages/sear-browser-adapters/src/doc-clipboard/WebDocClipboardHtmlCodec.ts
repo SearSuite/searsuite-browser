@@ -29,6 +29,7 @@ function decodeHtml(
   template.innerHTML = html;
   // This codec produces text blocks; decline tables so the registry can retain their TSV fallback.
   if (template.content.querySelector("table")) return null;
+  let blockType = context.defaultBlockType;
   const blocks: Schema[] = [];
   let content: Schema[] = [],
     blockAttrs: Record<string, unknown> = {};
@@ -41,7 +42,7 @@ function decodeHtml(
       if (!last.text) content.pop();
     }
     blocks.push({
-      type: context.defaultBlockType,
+      type: blockType,
       attrs: blockAttrs,
       content: content.length
         ? content
@@ -49,6 +50,7 @@ function decodeHtml(
     });
     content = [];
     blockAttrs = {};
+    blockType = context.defaultBlockType;
     lastCharacter = "";
     preserveTail = false;
   }
@@ -130,6 +132,13 @@ function decodeHtml(
     if (block) {
       flush();
       blockStart = blocks.length;
+      if (/^h[1-6]$/.test(tag)) {
+        const preset = context.textBlocks?.find((choice) => choice.outlineLevel === Number(tag.slice(1)));
+        if (preset) {
+          blockType = preset.type;
+          blockAttrs = { ...preset.attrs };
+        }
+      }
       const after = css?.marginBottom ? parseFloat(css.marginBottom) : NaN;
       if (Number.isFinite(after) && after >= 0)
         blockAttrs[RichTextParagraphAttribute.SpacingAfter] = after;
@@ -208,8 +217,10 @@ function encodeHtml(
       container.append(table);
       continue;
     }
-    const paragraph = document.createElement("p");
     const attrs = block.attrs ?? {};
+    const rank = context.textBlocks?.find((choice) => choice.type === block.type &&
+      Object.entries(choice.attrs ?? {}).every(([key, value]) => attrs[key] === value))?.outlineLevel;
+    const paragraph = document.createElement(rank ? 'h' + rank : 'p');
     const after = attrs[RichTextParagraphAttribute.SpacingAfter];
     if (typeof after === "number") paragraph.style.marginBottom = `${after}px`;
     const spacing = parseRichTextLineSpacing(attrs[RichTextParagraphAttribute.LineSpacing]);

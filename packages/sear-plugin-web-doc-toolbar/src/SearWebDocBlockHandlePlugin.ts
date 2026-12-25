@@ -1,4 +1,6 @@
+import { updateTextBlockChoice } from './DocTextBlockChoice';
 import {
+  ReadDocTextBlockTypeQuery, SetDocTextBlockTypeCommand,
   DocSelectionObservation, ReadDocBlockInteractionQuery, SelectDocSelectionGroupCommand,
   type DocBlockInteraction, type DocBlockAction,
 } from '@searsuite/sear-assembly-doc';
@@ -33,6 +35,8 @@ export class SearWebDocBlockHandlePlugin extends DocView {
   #view: Element | undefined;
   #root: HTMLElement | undefined;
   #grip: HTMLButtonElement | undefined;
+  // Keep the grab point relative to the block when a drag starts or its preview moves.
+  #gripOffsetY = 0;
   #panel: HTMLElement | undefined;
   #style: HTMLStyleElement | undefined;
   #target: DocBlockInteraction | undefined;
@@ -176,6 +180,7 @@ export class SearWebDocBlockHandlePlugin extends DocView {
       this.#grip.style.cursor = sortable ? 'grab' : 'pointer';
       this.#grip.title = sortable ? 'Click for block actions, drag to move' : 'Block actions';
     }
+    this.#gripOffsetY = block.firstLineCenterY === undefined ? 0 : block.firstLineCenterY - block.rect.y - gripSize / 2;
     this.#positionGrip(surface, block.rect);
     this.#root.hidden = false;
     if (open) this.#positionPanel();
@@ -184,7 +189,7 @@ export class SearWebDocBlockHandlePlugin extends DocView {
   #positionGrip(surface: DOMRectReadOnly, point: { readonly x: number; readonly y: number }): void {
     const root = this.#root!;
     root.style.left = (surface.left + Math.max(0, point.x - gripSize - gripGap)) + 'px';
-    root.style.top = (surface.top + Math.max(0, point.y)) + 'px';
+    root.style.top = (surface.top + Math.max(0, point.y + this.#gripOffsetY)) + 'px';
   }
 
   #selectTarget(): boolean {
@@ -272,6 +277,29 @@ export class SearWebDocBlockHandlePlugin extends DocView {
     const commands = this.#runtime.commands.getRegisteredCommands();
     const actions = target.actions.filter((action) => commands.some((command) => command.id === action.commandId));
     renderDocActionPanel(this.#panel, 'Block actions', actions, (action) => this.#execute(target, action));
+    const { queries, commands: bus } = this.#runtime;
+    if (bus.has(SetDocTextBlockTypeCommand) && queries.has(ReadDocTextBlockTypeQuery)) {
+      const state = queries.run(ReadDocTextBlockTypeQuery, undefined);
+      if (state.enabled && state.choices.length > 1) {
+        const label = this.#panel.ownerDocument.createElement('label');
+        label.textContent = 'Turn into';
+        const select = label.ownerDocument.createElement('select');
+        select.setAttribute('aria-label', 'Turn into');
+        updateTextBlockChoice(select, state);
+        select.addEventListener('change', () => {
+          const current = queries.run(ReadDocBlockInteractionQuery, target.index);
+          const unchanged = this.#document() === this.#selectedDocument;
+          this.#close();
+          if (unchanged && current?.selected && current.id === target.id)
+            bus.run(SetDocTextBlockTypeCommand, { id: select.value });
+          this.#focusEditor();
+          this.#pointer = undefined;
+          this.#hide();
+        });
+        label.append(select);
+        this.#panel.querySelector('button')?.before(label);
+      }
+    }
     this.#panel.hidden = false;
     this.#grip.setAttribute('aria-expanded', 'true');
     this.#positionPanel();

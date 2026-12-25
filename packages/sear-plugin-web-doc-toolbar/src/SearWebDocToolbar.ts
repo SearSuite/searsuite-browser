@@ -1,6 +1,8 @@
+import { updateTextBlockChoice } from './DocTextBlockChoice';
 import { isDocTextSelection, type InlineStyleState } from '@searsuite/sear-domain-doc';
 import { DocInlineStyleObservation, FocusDocCommand, type DocEditor } from "@searsuite/sear-assembly-setup";
 import {
+  DocTextBlockTypeObservation, SetDocTextBlockTypeCommand,
   DocParagraphStyleObservation,
   DocHistoryStatusObservation,
   DocSelectionObservation,
@@ -132,6 +134,16 @@ export class SearWebDocToolbar extends SearToolbar {
           }
         )
       );
+    }
+    const block = choice(
+      "text-block",
+      commands.has(SetDocTextBlockTypeCommand) && this.#editor.observations.has(DocTextBlockTypeObservation.id),
+      (id) => commands.run(SetDocTextBlockTypeCommand, { id })
+    );
+    if (block) {
+      this.#unsubscribers.push(this.#editor.observations.subscribe(
+        DocTextBlockTypeObservation, (state) => updateTextBlockChoice(block, state)
+      ));
     }
     choice(
       "font-family",

@@ -157,3 +157,15 @@ it('exports a mixed Doc selection as text blocks and a table with merged cells',
   expect(template.content.querySelector('td')?.textContent).toBe('merged');
   expect(template.content.querySelector('td')?.colSpan).toBe(2);
 });
+
+it('round-trips installed semantic ranks while retaining paragraph fallback in a minimal host', () => {
+  const codec = createWebDocClipboardHtmlCodec();
+  const installed = { ...context, textBlocks: Array.from({ length: 6 }, (_, i) => ({
+    id: 'heading' + (i + 1), type: 'heading', label: 'Heading ' + (i + 1), outlineLevel: i + 1, attrs: { level: i + 1 },
+  })) };
+  const html = installed.textBlocks.map(({ outlineLevel: n }) => `<h${n}><i>Title</i></h${n}>`).join('');
+  const parsed = codec.decode(html, installed)!;
+  expect(parsed.blocks.map(({ type, attrs }) => [type, attrs])).toEqual(installed.textBlocks.map(({ attrs }) => ['heading', attrs]));
+  expect(codec.decode(codec.encode(parsed, installed)!, installed)).toEqual(parsed);
+  expect(codec.decode(html, context)!.blocks.every((item) => item.type === 'paragraph')).toBe(true);
+});

@@ -23,7 +23,7 @@ function group(label: string, ...controls: string[]): string {
 /** Initial markup for the default document toolbar. Hosts can render it inert until editing is ready. */
 export const docToolbarMarkup = '<div class="sear-doc-tools" data-role="doc-toolbar" role="toolbar" aria-label="Document editing">' + [
   group('History', button('undo', 'Undo', 'undo'), button('redo', 'Redo', 'redo')),
-  group('Typography', choice('font-family', 'Font family', values(fonts, 'Font family')),
+  group('Typography', choice('text-block', 'Text block', []), choice('font-family', 'Font family', values(fonts, 'Font family')),
     choice('font-size', 'Font size', values(sizes, 'Font size'))),
   group('Text style', button('bold', 'Bold', 'bold', true), button('italic', 'Italic', 'italic', true),
     button('underline', 'Underline', 'underline', true), button('strike', 'Strikethrough', 'strike', true),
