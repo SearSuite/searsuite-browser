@@ -1,3 +1,4 @@
+import { writeWebClipboardFormat } from "./writeWebClipboardFormat";
 import { readWebClipboardFormat } from "./readWebClipboardFormat";
 import { Injectable } from "@searsuite/sear-foundation-di";
 import { KeyboardKey } from "@searsuite/sear-foundation-keymap";
@@ -304,6 +305,9 @@ export class WebTextInput extends TextInput {
     try {
       for (const [type, value] of Object.entries(data.formats))
         event.clipboardData.setData(type, value);
+      const clipboard = this.#hiddenInput?.ownerDocument.defaultView?.navigator.clipboard;
+      if (event.isTrusted && data.portableFormat && clipboard)
+        void writeWebClipboardFormat(clipboard, data.formats, data.portableFormat);
       return true;
     } catch {
       return false;
@@ -324,10 +328,10 @@ export class WebTextInput extends TextInput {
       const handlers = this.#clipboardHandlers;
       const revision = ++this.#pasteRevision;
       const input = this.#hiddenInput;
-      const request = event.isTrusted && Object.keys(formats).length === 1 && "text/plain" in formats
+      const request = event.isTrusted && Object.keys(formats).every((type) => type.startsWith("text/"))
         ? handlers.capturePasteFormat?.() : undefined;
       const clipboard = input?.ownerDocument.defaultView?.navigator.clipboard;
-      if (request && clipboard?.read) {
+      if (request && !Object.hasOwn(formats, request.type) && clipboard?.read) {
         void readWebClipboardFormat(clipboard, request.type).then((data) => {
           if (revision !== this.#pasteRevision || this.#clipboardHandlers !== handlers ||
               this.#hiddenInput !== input || input?.ownerDocument.activeElement !== input || !request.isCurrent()) return;
