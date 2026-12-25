@@ -1,6 +1,10 @@
-import type { SearCoreSheet } from '@searsuite/sear-assembly-core';
+import { Container } from '@searsuite/sear-foundation-di';
+import { TextInput } from '@searsuite/sear-render-input';
+import { Platform } from '@searsuite/sear-foundation-platform';
+import { IFormulaRichResultProvider } from '@searsuite/sear-domain-formula-engine';
+import { SearCoreSheet } from '@searsuite/sear-assembly-core';
 import { LocalActionCommand, SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { BrowserPlatform, WebTextInput } from '@searsuite/sear-browser-adapters';
 import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
 import {
   FormulaInputAssistObservation,
@@ -11,7 +15,6 @@ import {
 } from '@searsuite/sear-plugin-cell-editor';
 import { SelectRangeCommand } from '@searsuite/sear-plugin-selection';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
-import { WebTextInput } from '@searsuite/sear-browser-adapters';
 import { WebFormulaBar } from '../src/WebFormulaBar';
 
 function withEditingFormulaBar(
@@ -277,5 +280,23 @@ it('BUG-925 selects complete rows and columns from the name box', () => {
     observations.destroy();
     surface.remove();
     target.remove();
+  }
+});
+
+it('009-03 resolves the standalone formula bar without a workbook navigation companion', () => {
+  const services = new Container();
+  const platform = new BrowserPlatform();
+  services.registerInstance(Platform.symbol, platform);
+  services.registerInstance(SheetCommandBus.symbol, new SheetCommandBus());
+  services.registerInstance(SheetQueryRegistry.symbol, new SheetQueryRegistry());
+  services.registerInstance(ObservationRegistry.symbol, new ObservationRegistry(platform));
+  services.registerInstance(SearCoreSheet.symbol, {});
+  services.registerInstance(TextInput.symbol, new WebTextInput());
+  services.registerInstance(IFormulaRichResultProvider.symbol, { getFormulaRichResult: () => undefined });
+  services.register(WebFormulaBar.symbol, WebFormulaBar);
+  try {
+    expect(services.resolve(WebFormulaBar.symbol)).toBeInstanceOf(WebFormulaBar);
+  } finally {
+    services.dispose();
   }
 });

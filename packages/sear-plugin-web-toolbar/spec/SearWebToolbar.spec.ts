@@ -1143,13 +1143,19 @@ describe('SearWebToolbar', () => {
     history.setStatus({ canUndo: true, canRedo: false });
     expect(undo?.disabled).toBe(false);
     undo?.click();
-    expect(core.executePipeline).toHaveBeenLastCalledWith(expect.objectContaining({ name: UndoSheetCommand.id }));
+    expect(core.executePipeline).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: UndoSheetCommand.id }),
+      expect.objectContaining({ commandId: UndoSheetCommand.id })
+    );
 
     history.setStatus({ canUndo: false, canRedo: true });
     expect(undo?.disabled).toBe(true);
     expect(redo?.disabled).toBe(false);
     redo?.click();
-    expect(core.executePipeline).toHaveBeenLastCalledWith(expect.objectContaining({ name: RedoSheetCommand.id }));
+    expect(core.executePipeline).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: RedoSheetCommand.id }),
+      expect.objectContaining({ commandId: RedoSheetCommand.id })
+    );
 
     toolbar.destroy();
     expect(history.getListenerCount()).toBe(0);
@@ -1201,7 +1207,10 @@ describe('SearWebToolbar', () => {
     publish({ editing: false, canUndo: false, canRedo: false });
     expect(undo.disabled).toBe(false);
     undo.click();
-    expect(core.executePipeline).toHaveBeenLastCalledWith(expect.objectContaining({ name: UndoSheetCommand.id }));
+    expect(core.executePipeline).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: UndoSheetCommand.id }),
+      expect.objectContaining({ commandId: UndoSheetCommand.id })
+    );
     toolbar.destroy();
     expect(listeners.size).toBe(0);
   });

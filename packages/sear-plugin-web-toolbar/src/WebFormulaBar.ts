@@ -107,7 +107,7 @@ export class WebFormulaBar extends SearFormulaBar {
     @Inject(SearCoreSheet.symbol) core: SearCoreSheet,
     @Inject(TextInput.symbol) sheetTextInput: TextInput,
     @Inject(IFormulaRichResultProvider.symbol) richResults?: IFormulaRichResultProvider,
-    @Inject(WebNameBoxNavigationSymbol) nameBoxNavigation?: WebNameBoxNavigation,
+    @Inject(WebNameBoxNavigationSymbol, { optional: true }) nameBoxNavigation?: WebNameBoxNavigation,
   ) {
     super();
     this.#platform = platform;

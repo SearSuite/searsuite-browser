@@ -229,8 +229,12 @@ export class WebSheetFindReplaceDialog {
     list.querySelector<HTMLButtonElement>('.active')?.scrollIntoView?.({ block: 'nearest' });
     this.#action('previous').disabled = this.#page.matches.length === 0;
     this.#action('next').disabled = this.#page.matches.length === 0;
-    this.#action('replace').disabled = this.#page.matches.length === 0;
-    this.#action('replace-all').disabled = this.#page.total === 0;
+    this.#syncReplacementActions();
+  }
+
+  #syncReplacementActions(): void {
+    this.#action('replace').disabled = !this.#replacing || this.#page.matches.length === 0;
+    this.#action('replace-all').disabled = !this.#replacing || this.#page.total === 0;
   }
 
   #setStatus(message: string): void {
@@ -347,6 +351,7 @@ export class WebSheetFindReplaceDialog {
       this.#root!.querySelector<HTMLElement>('.sear-find-replace__replacement')!.hidden = !this.#replacing;
       this.#action('replace').hidden = !this.#replacing;
       this.#action('replace-all').hidden = !this.#replacing;
+      this.#syncReplacementActions();
       this.#action('mode').textContent = this.#replacing ? 'Find only' : 'Replace';
       return;
     }
@@ -356,6 +361,7 @@ export class WebSheetFindReplaceDialog {
       return;
     }
     if (action === 'replace' || action === 'replace-all') {
+      if (!this.#replacing) return;
       try {
         const input = { ...this.#options(), replacement: this.#field<HTMLInputElement>('replacement').value };
         if (action === 'replace') {

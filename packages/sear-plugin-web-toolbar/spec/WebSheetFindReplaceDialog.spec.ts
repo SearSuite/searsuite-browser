@@ -220,6 +220,24 @@ describe('WebSheetFindReplaceDialog', () => {
     dialog.destroy();
   });
 
+  it('009-47 deactivates both replacement actions on return to find mode', () => {
+    const { dialog, field, action, run } = createDialog();
+    field('find').value = 'foo';
+    action('find').click();
+    action('mode').click();
+    expect(action('replace-all').disabled).toBe(false);
+    action('mode').click();
+    for (const id of ['replace', 'replace-all']) {
+      expect(action(id).disabled).toBe(true);
+      action(id).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+    expect(run).not.toHaveBeenCalledWith(ReplaceAllSheetMatchesCommand, expect.anything());
+    expect(run).not.toHaveBeenCalledWith(ReplaceSheetMatchCommand, expect.anything());
+    action('mode').click();
+    expect(action('replace-all').disabled).toBe(false);
+    dialog.destroy();
+  });
+
   it('reports replacement failures without closing the panel', () => {
     const { dialog, root, field, action, run } = createDialog();
     field('find').value = 'foo';
