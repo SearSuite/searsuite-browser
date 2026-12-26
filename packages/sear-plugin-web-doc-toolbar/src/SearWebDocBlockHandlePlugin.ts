@@ -16,12 +16,19 @@ import { docActionPanelStyles, isDocActionControlOf, navigateDocActionPanel, pos
 
 const gripSize = 25;
 const gripGap = 7;
+const laneBadgeWidth = 41;
 const styles = `
 .sear-doc-block-menu { position:fixed; z-index:1001; font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:#263143; pointer-events:none; }
 .sear-doc-block-menu[hidden], .sear-doc-block-menu [hidden] { display:none; }
 .sear-doc-block-grip { width:${gripSize}px; height:${gripSize}px; display:grid; place-items:center; padding:0; box-sizing:border-box; border:1px solid #e5e9f0; border-radius:5px; background:#f4f6f9; color:#7d8796; cursor:grab; pointer-events:auto; touch-action:none; }
 .sear-doc-block-grip:hover, .sear-doc-block-grip[aria-expanded=true] { background:#e8effe; border-color:#c5d5fa; color:#3267fa; }
 .sear-doc-block-grip:active { cursor:grabbing; }
+.sear-doc-block-menu[data-drag-level]::after {
+  content:attr(data-drag-level); position:absolute; left:0; top:50%; transform:translateY(-50%);
+  white-space:nowrap; font:600 10.5px/21px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  width:${laneBadgeWidth}px; text-align:center; padding:1px 0; color:#fff; background:#425474;
+  border-radius:6px; pointer-events:none;
+}
 .sear-doc-block-menu button { font:inherit; }
 ${docActionPanelStyles}
 `;
@@ -153,7 +160,7 @@ export class SearWebDocBlockHandlePlugin extends DocView {
   #update(): void {
     if (!this.#view || !this.#root) return;
     const surface = this.#view.getBoundingClientRect();
-    const bounds = this.#bounds();
+    const bounds = this.#bounds().flatMap((block) => block.children?.length ? [...block.children].reverse() : [block]);
     const open = this.#panel?.hidden === false;
     if (open && this.#selectedDocument !== this.#document()) {
       this.#close();
@@ -168,7 +175,7 @@ export class SearWebDocBlockHandlePlugin extends DocView {
       this.#hide();
       return;
     }
-    const target = this.#runtime.queries.run(ReadDocBlockInteractionQuery, block.index);
+    const target = this.#runtime.queries.run(ReadDocBlockInteractionQuery, block.path ?? block.index);
     if (!target || target.id !== block.id || (open && !target.selected)) {
       this.#close();
       this.#hide();
@@ -188,27 +195,29 @@ export class SearWebDocBlockHandlePlugin extends DocView {
 
   #positionGrip(surface: DOMRectReadOnly, point: { readonly x: number; readonly y: number }): void {
     const root = this.#root!;
-    root.style.left = (surface.left + Math.max(0, point.x - gripSize - gripGap)) + 'px';
+    const width = root.hasAttribute('data-drag-level') ? laneBadgeWidth : gripSize;
+    root.style.left = (surface.left + Math.max(0, point.x - width - gripGap)) + 'px';
     root.style.top = (surface.top + Math.max(0, point.y + this.#gripOffsetY)) + 'px';
   }
 
   #selectTarget(): boolean {
     const source = this.#target;
     if (!source) return false;
-    const current = this.#runtime.queries.run(ReadDocBlockInteractionQuery, source.index);
+    const current = this.#runtime.queries.run(ReadDocBlockInteractionQuery, source.path ?? source.index);
     if (!current || current.id !== source.id) return false;
     if (!current.selected) {
       const selection: DocBlockSelection = {
-        id: 'block', groupId: 'block', type: DocSelectionType.Block, parentPath: [], from: source.index, to: source.index + 1,
+        id: 'block', groupId: 'block', type: DocSelectionType.Block, parentPath: source.path?.slice(0, -1) ?? [],
+        from: source.path?.at(-1) ?? source.index, to: (source.path?.at(-1) ?? source.index) + 1,
       };
       this.#runtime.commands.run(SelectDocSelectionGroupCommand, {
         selections: [selection],
-        anchor: { type: DocSelectionPointType.Boundary, path: [], offset: selection.from },
-        head: { type: DocSelectionPointType.Boundary, path: [], offset: selection.to },
+        anchor: { type: DocSelectionPointType.Boundary, path: selection.parentPath, offset: selection.from },
+        head: { type: DocSelectionPointType.Boundary, path: selection.parentPath, offset: selection.to },
         mode: DocSelectionUpdateMode.Replace,
       });
     }
-    this.#target = this.#runtime.queries.run(ReadDocBlockInteractionQuery, source.index) ?? undefined;
+    this.#target = this.#runtime.queries.run(ReadDocBlockInteractionQuery, source.path ?? source.index) ?? undefined;
     if (!this.#target?.selected || this.#target.id !== source.id) return false;
     this.#selectedDocument = this.#document();
     return true;
@@ -223,9 +232,9 @@ export class SearWebDocBlockHandlePlugin extends DocView {
     this.#close();
     const target = this.#target;
     if (!target || !this.#canSort() ||
-      (!this.#runtime.queries.run(ReadDocBlockDragSourceQuery, target.index) && !this.#selectTarget())) return;
+      ((target.path || !this.#runtime.queries.run(ReadDocBlockDragSourceQuery, target.index)) && !this.#selectTarget())) return;
     this.#runtime.commands.run(HandleDocBlockGestureCommand, {
-      phase: DocBlockGesturePhase.Begin, index: target.index, id: target.id, pointer: this.#gesturePoint(event),
+      phase: DocBlockGesturePhase.Begin, index: target.index, id: target.id, ...(target.path ? { path: target.path } : {}), pointer: this.#gesturePoint(event),
       reducedMotion: this.#view?.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches ?? false,
     });
     if (this.#drag) this.#grip?.setPointerCapture(event.pointerId);
@@ -239,7 +248,10 @@ export class SearWebDocBlockHandlePlugin extends DocView {
     if (this.#drag?.pointerId !== event.pointerId || !this.#view || !this.#root) return;
     this.#runtime.commands.run(HandleDocBlockGestureCommand, { phase: DocBlockGesturePhase.Update, pointer: this.#gesturePoint(event) });
     const surface = this.#view.getBoundingClientRect();
-    const point = this.#drag?.previewOrigin ?? this.#bounds().find(({ id }) => id === this.#target?.id)?.rect;
+    const drag = this.#drag;
+    if (drag?.moved && drag.dropLevel !== undefined)
+      this.#root.dataset['dragLevel'] = drag.dropLevel ? 'Level ' + drag.dropLevel : 'Body';
+    const point = drag?.previewOrigin ?? this.#bounds().find(({ id }) => id === this.#target?.id)?.rect;
     if (point) this.#positionGrip(surface, point);
   };
   #onGripUp = (event: PointerEvent): void => {
@@ -259,6 +271,7 @@ export class SearWebDocBlockHandlePlugin extends DocView {
   #cancel = (): void => {
     const drag = this.#drag;
     if (drag) this.#runtime.commands.run(HandleDocBlockGestureCommand, { phase: DocBlockGesturePhase.Cancel });
+    this.#root?.removeAttribute('data-drag-level');
     if (drag && this.#grip?.hasPointerCapture(drag.pointerId)) this.#grip.releasePointerCapture(drag.pointerId);
     if (drag) this.#schedule();
   };
@@ -280,14 +293,14 @@ export class SearWebDocBlockHandlePlugin extends DocView {
     const { queries, commands: bus } = this.#runtime;
     if (bus.has(SetDocTextBlockTypeCommand) && queries.has(ReadDocTextBlockTypeQuery)) {
       const state = queries.run(ReadDocTextBlockTypeQuery, undefined);
-      if (state.enabled && state.choices.length > 1) {
+      if (!target.path && state.enabled && state.choices.length > 1) {
         const label = this.#panel.ownerDocument.createElement('label');
         label.textContent = 'Turn into';
         const select = label.ownerDocument.createElement('select');
         select.setAttribute('aria-label', 'Turn into');
         updateTextBlockChoice(select, state);
         select.addEventListener('change', () => {
-          const current = queries.run(ReadDocBlockInteractionQuery, target.index);
+          const current = queries.run(ReadDocBlockInteractionQuery, target.path ?? target.index);
           const unchanged = this.#document() === this.#selectedDocument;
           this.#close();
           if (unchanged && current?.selected && current.id === target.id)
@@ -306,7 +319,7 @@ export class SearWebDocBlockHandlePlugin extends DocView {
     if (focus) this.#panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }
   #execute(target: DocBlockInteraction, action: DocBlockAction): void {
-    const current = this.#runtime.queries.run(ReadDocBlockInteractionQuery, target.index);
+    const current = this.#runtime.queries.run(ReadDocBlockInteractionQuery, target.path ?? target.index);
     const command = this.#runtime.commands.getRegisteredCommands().find((item) => item.id === action.commandId);
     const unchanged = this.#document() === this.#selectedDocument;
     this.#close();
@@ -332,6 +345,7 @@ export class SearWebDocBlockHandlePlugin extends DocView {
     this.#selectedDocument = undefined;
   }
   #hide(): void {
+    this.#root?.removeAttribute('data-drag-level');
     if (this.#root) this.#root.hidden = true;
     this.#target = undefined;
     this.#selectedDocument = undefined;

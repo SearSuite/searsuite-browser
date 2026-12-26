@@ -1,3 +1,4 @@
+import { EditDocListCommand, ListAction } from '@searsuite/sear-assembly-doc';
 import { updateTextBlockChoice } from './DocTextBlockChoice';
 import { isDocTextSelection, type InlineStyleState } from '@searsuite/sear-domain-doc';
 import { DocInlineStyleObservation, FocusDocCommand, type DocEditor } from "@searsuite/sear-assembly-setup";
@@ -135,6 +136,8 @@ export class SearWebDocToolbar extends SearToolbar {
         )
       );
     }
+    action("bullet-list", commands.has(EditDocListCommand), () => commands.run(EditDocListCommand, ListAction.Bullet));
+    action("ordered-list", commands.has(EditDocListCommand), () => commands.run(EditDocListCommand, ListAction.Ordered));
     const block = choice(
       "text-block",
       commands.has(SetDocTextBlockTypeCommand) && this.#editor.observations.has(DocTextBlockTypeObservation.id),
