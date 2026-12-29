@@ -2,37 +2,38 @@
  * @packageDocumentation
  */
 
-export { BrowserPlatform } from "./sear-foundation-platform/BrowserPlatform";
-export { WebXmlDocumentParser } from "./sear-foundation-platform/WebXmlDocumentParser";
-export { WebXmlXPathEngine } from "./sear-foundation-platform/WebXmlXPathEngine";
-export { WebXmlXPathEvaluator } from "./sear-foundation-platform/WebXmlXPathEvaluator";
-export { WebFetchServiceClient } from "./sear-foundation-platform/WebFetchServiceClient";
-export { WebFileDownload } from "./sear-foundation-platform/WebFileDownload";
-export { WebUserInteractionService } from "./sear-foundation-user-interaction/WebUserInteractionService";
+export { WebPlatform } from "./web/sear-foundation-platform/WebPlatform";
+export { WebXmlDocumentParser } from "./web/sear-foundation-platform/WebXmlDocumentParser";
+export { WebXmlXPathEngine } from "./web/sear-foundation-platform/WebXmlXPathEngine";
+export { WebXmlXPathEvaluator } from "./web/sear-foundation-platform/WebXmlXPathEvaluator";
+export { WebFetchServiceClient } from "./web/sear-foundation-platform/WebFetchServiceClient";
+export { WebFileDownload } from "./web/sear-foundation-platform/WebFileDownload";
+export { WebUserInteractionService } from "./web/sear-foundation-user-interaction/WebUserInteractionService";
 
-export { WebRenderContext } from "./sear-render-context/WebRenderContext";
-export { WebSvgRenderContext } from "./sear-render-context/WebSvgRenderContext";
-export { WebCanvasRenderContext } from "./sear-render-context/WebCanvasRenderContext";
-export { WebWebGLRenderContext } from "./sear-render-context/WebWebGLRenderContext";
-export { WebOffScreenCanvasRenderContext } from "./sear-render-context/WebOffScreenCanvasRenderContext";
-export { WebHitCanvasRenderContext } from "./sear-render-context/WebHitCanvasRenderContext";
-export { WebCursorEngine } from "./sear-render-cursor/WebCursorEngine";
-export { WebEventRegistrar } from "./sear-render-event-engine/WebEventRegistrar";
-export { WebKeyboardRouter } from "./sear-render-input/WebKeyboardRouter";
-export { WebPointerCapture } from "./sear-render-input/WebPointerCapture";
-export { writeWebClipboardFormat } from "./sear-render-input/writeWebClipboardFormat";
-export { readWebClipboardFormat } from "./sear-render-input/readWebClipboardFormat";
-export { WebTextInput } from "./sear-render-input/WebTextInput";
-export { WebTextShaper } from "./sear-render-metrics/WebTextShaper";
+export { WebRenderContext } from "./web/sear-render-context/WebRenderContext";
+export { WebSvgRenderContext } from "./web/sear-render-context/WebSvgRenderContext";
+export { WebCanvasRenderContext } from "./web/sear-render-context/WebCanvasRenderContext";
+export { WebWebGLRenderContext } from "./web/sear-render-context/WebWebGLRenderContext";
+export { WebOffScreenCanvasRenderContext } from "./web/sear-render-context/WebOffScreenCanvasRenderContext";
+export { WebHitCanvasRenderContext } from "./web/sear-render-context/WebHitCanvasRenderContext";
+export { WebCursorEngine } from "./web/sear-render-cursor/WebCursorEngine";
+export { WebEventRegistrar } from "./web/sear-render-event-engine/WebEventRegistrar";
+export { WebKeyboardRouter } from "./web/sear-render-input/WebKeyboardRouter";
+export { WebPointerCapture } from "./web/sear-render-input/WebPointerCapture";
+export { writeWebClipboardFormat } from "./web/sear-render-input/writeWebClipboardFormat";
+export { readWebClipboardFormat } from "./web/sear-render-input/readWebClipboardFormat";
+export { WebTextInput } from "./web/sear-render-input/WebTextInput";
+export { WebTextShaper } from "./web/sear-render-metrics/WebTextShaper";
 export {
   createWebTextShaperContext,
   type WebTextShaperContext,
-} from "./sear-render-metrics/WebTextShaperContext";
-export { WebTextShaperError } from "./sear-render-metrics/WebTextShaperError";
-export { WebScroller } from "./sear-render-scroll/WebScroller";
-export { WebSocketTransport } from "./sear-plugin-collab/WebSocketTransport";
+} from "./web/sear-render-metrics/WebTextShaperContext";
+export { WebTextShaperError } from "./web/sear-render-metrics/WebTextShaperError";
+export { WebScroller } from "./web/sear-render-scroll/WebScroller";
+export { WebSocketTransport } from "./web/sear-plugin-collab/WebSocketTransport";
 
-export { createWebDocClipboardHtmlCodec } from "./doc-clipboard/WebDocClipboardHtmlCodec";
+export { createWebDocClipboardHtmlCodec } from "./web/doc-clipboard/WebDocClipboardHtmlCodec";
 
-export { createWebEditorAdapters, createWebSheetRenderContexts } from './createWebEditorAdapters';
-export { createWebTextShaper } from './sear-render-metrics/createWebTextShaper';
+export { createWebEditorAdapters, createWebSheetRenderContexts } from './web/createWebEditorAdapters';
+export { createWebTextShaper } from './web/sear-render-metrics/createWebTextShaper';
+export { WebBaseBookNavigationView } from './web/base/WebBaseBookNavigationView';

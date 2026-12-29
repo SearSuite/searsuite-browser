@@ -3,8 +3,8 @@ const layersIcon = `<svg width="20" height="20" fill="none" viewBox="0 0 20 20">
 const plusIcon = `<svg width="20" height="20" fill="none" viewBox="0 0 20 20"><path d="M10 2.75v14.5M2.75 10h14.5" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/></svg>`;
 
 import { WorkbookTabDragPhase } from '@searsuite/sear-assembly-workbook-kernel';
-import { SheetTabBarAdapter } from './SheetTabBarAdapter';
-import type { SheetTabBarModel } from './SheetBottomBarModels';
+import { SheetTabBarAdapter } from '../SheetTabBarAdapter';
+import type { SheetTabBarModel } from '../SheetBottomBarModels';
 
 /** Browser DOM adapter for the sheet tabs segment of the bottom bar. */
 export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {

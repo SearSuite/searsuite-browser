@@ -6,8 +6,8 @@ import {
 } from '@searsuite/sear-plugin-cell-editor';
 import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
 import { SheetI18nStateObservation } from '@searsuite/sear-plugin-i18n';
-import { WebFormulaAssistPopover } from '../src/WebFormulaAssistPopover';
-import { formulaAssistDiagnostic } from '../src/FormulaAssistLocalization';
+import { WebFormulaAssistPopover } from '../src/web/WebFormulaAssistPopover';
+import { formulaAssistDiagnostic } from '../src/web/FormulaAssistLocalization';
 
 describe('WebFormulaAssistPopover', () => {
   it('keeps parser limits in localized diagnostics', () => {

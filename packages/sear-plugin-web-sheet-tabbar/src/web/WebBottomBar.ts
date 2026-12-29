@@ -17,17 +17,17 @@ import { IsCellEditingQuery } from '@searsuite/sear-plugin-cell-editor';
 import { ReadSheetFocusHighlightQuery, SetSheetFocusHighlightCommand, ReadSheetZoomQuery, SetSheetZoomCommand, SheetZoomObservation } from '@searsuite/sear-render';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
 import { SHEET_BOTTOM_BAR_CSS } from './SheetBottomBarCSS';
-import { SheetBottomBarAdapter } from './SheetBottomBarAdapter';
-import { SheetStatusBarAdapter } from './SheetStatusBarAdapter';
-import type { SheetStatusBarModel, SheetTabBarModel } from './SheetBottomBarModels';
-import { SheetTabBarAdapter } from './SheetTabBarAdapter';
+import { SheetBottomBarAdapter } from '../SheetBottomBarAdapter';
+import { SheetStatusBarAdapter } from '../SheetStatusBarAdapter';
+import type { SheetStatusBarModel, SheetTabBarModel } from '../SheetBottomBarModels';
+import { SheetTabBarAdapter } from '../SheetTabBarAdapter';
 import { WebSheetStatusBar } from './WebSheetStatusBar';
 import { WebSheetTabBar } from './WebSheetTabBar';
 
 const SELECTION_STATUS_DELAY_MS = 80;
 
 /** Input passed when the bottom bar needs a new sheet payload. */
-export interface SearWebBottomBarCreateSheetStateInput {
+export interface WebBottomBarCreateSheetStateInput {
   /** Stable sheet id generated for the workbook command. */
   readonly sheetId: string;
   /** User-facing sheet name generated for the workbook command. */
@@ -36,18 +36,18 @@ export interface SearWebBottomBarCreateSheetStateInput {
   readonly index: number;
 }
 
-/** Workbook binding used by SearWebBottomBar. */
-export interface SearWebBottomBarWorkbookBinding {
+/** Workbook binding used by WebBottomBar. */
+export interface WebBottomBarWorkbookBinding {
   /** Workbook editor whose command bus owns sheet-list actions. */
   readonly editor: WorkbookEditor;
   /** Creates the initial SheetDocumentState for a newly added sheet. */
-  readonly createSheetState?: (input: SearWebBottomBarCreateSheetStateInput) => SheetDocumentState;
+  readonly createSheetState?: (input: WebBottomBarCreateSheetStateInput) => SheetDocumentState;
 }
 
 /** Mount options for the browser bottom bar. */
-export interface SearWebBottomBarMountOptions {
+export interface WebBottomBarMountOptions {
   /** Optional workbook binding. Without it, the bottom bar renders the static replica. */
-  readonly workbook?: SearWebBottomBarWorkbookBinding;
+  readonly workbook?: WebBottomBarWorkbookBinding;
   /** Status text shown at the right edge. */
   readonly statusText?: string;
   /** Zoom label shown in the bottom bar. */
@@ -60,17 +60,17 @@ export interface SearWebBottomBarMountOptions {
 
 /** Browser DOM implementation of the bottom sheet tab/status bar. */
 @Injectable()
-export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWebBottomBarMountOptions> {
+export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBarMountOptions> {
   readonly #platform: Platform;
 
   /** DI token for resolving the browser bottom bar adapter. */
-  public static readonly symbol = Symbol.for('SearWebBottomBar');
+  public static readonly symbol = Symbol.for('WebBottomBar');
 
   #container: HTMLElement | null = null;
   #root: HTMLElement | null = null;
   #styleElement: HTMLStyleElement | null = null;
   #cssInjected = false;
-  #options: SearWebBottomBarMountOptions = {};
+  #options: WebBottomBarMountOptions = {};
   #tabBar: SheetTabBarAdapter<HTMLElement> = new WebSheetTabBar();
   #statusBar: SheetStatusBarAdapter<HTMLElement> = new WebSheetStatusBar();
   #unsubscribeWorkbookState: (() => void) | null = null;
@@ -87,7 +87,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
     this.#platform = platform;
   }
 
-  public mount(target: HTMLElement, options: SearWebBottomBarMountOptions = {}): void {
+  public mount(target: HTMLElement, options: WebBottomBarMountOptions = {}): void {
     const focusedSheetId = this.#getFocusedSheetId();
     this.#unbindKeyboard();
     this.#tabBar.destroy();
@@ -344,7 +344,7 @@ export class SearWebBottomBar extends SheetBottomBarAdapter<HTMLElement, SearWeb
     editor.commands.run(SetSheetZoomCommand, editor.queries.run(ReadSheetZoomQuery, undefined) + step);
   }
 
-  #addWorkbookSheet(binding: SearWebBottomBarWorkbookBinding): void {
+  #addWorkbookSheet(binding: WebBottomBarWorkbookBinding): void {
     if (!binding.createSheetState) {
       this.#showToast('Add sheet needs a createSheetState callback');
       return;

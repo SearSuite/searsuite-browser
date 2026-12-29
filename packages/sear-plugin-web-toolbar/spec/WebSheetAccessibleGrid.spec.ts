@@ -1,7 +1,7 @@
 import { type SheetFormulaBarState } from '@searsuite/sear-plugin-cell-editor';
 import { type SheetCellDataReader } from '@searsuite/sear-domain-sheet';
-import { WebSheetAccessibleGrid } from '../src/WebSheetAccessibleGrid';
-import { focusWebSheetSurface } from '../src/focusWebSheetSurface';
+import { WebSheetAccessibleGrid } from '../src/web/WebSheetAccessibleGrid';
+import { focusWebSheetSurface } from '../src/web/focusWebSheetSurface';
 
 function state(cell: [number, number], text: string, end = cell): SheetFormulaBarState {
   return {

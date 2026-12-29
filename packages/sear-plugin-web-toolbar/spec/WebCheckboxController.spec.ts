@@ -11,7 +11,7 @@ import {
   ReadCheckboxRangeQuery,
 } from '@searsuite/sear-plugin-checkbox';
 import { GetSelection, GetSelections } from '@searsuite/sear-plugin-selection';
-import { WebCheckboxController } from '../src/checkbox/WebCheckboxController';
+import { WebCheckboxController } from '../src/web/checkbox/WebCheckboxController';
 
 describe('WebCheckboxController', () => {
   const controllers: WebCheckboxController[] = [];

@@ -33,6 +33,84 @@ importers:
         specifier: ~5.8.3
         version: 5.8.3
 
+  ../searsuite/packages/sear-assembly-base:
+    dependencies:
+      '@searsuite/sear-assembly-commands':
+        specifier: workspace:*
+        version: link:../sear-assembly-commands
+      '@searsuite/sear-assembly-editor-kernel':
+        specifier: workspace:*
+        version: link:../sear-assembly-editor-kernel
+      '@searsuite/sear-assembly-plugin':
+        specifier: workspace:*
+        version: link:../sear-assembly-plugin
+      '@searsuite/sear-domain-base':
+        specifier: workspace:*
+        version: link:../sear-domain-base
+      '@searsuite/sear-domain-format':
+        specifier: workspace:*
+        version: link:../sear-domain-format
+      '@searsuite/sear-domain-formula-engine':
+        specifier: workspace:*
+        version: link:../sear-domain-formula-engine
+      '@searsuite/sear-domain-ot':
+        specifier: workspace:*
+        version: link:../sear-domain-ot
+      '@searsuite/sear-domain-transaction':
+        specifier: workspace:*
+        version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
+      '@searsuite/sear-foundation-di':
+        specifier: workspace:*
+        version: link:../sear-foundation-di
+      '@searsuite/sear-foundation-error':
+        specifier: workspace:*
+        version: link:../sear-foundation-error
+      '@searsuite/sear-foundation-subscription':
+        specifier: workspace:*
+        version: link:../sear-foundation-subscription
+
+  ../searsuite/packages/sear-assembly-base-kernel:
+    dependencies:
+      '@searsuite/sear-assembly-base':
+        specifier: workspace:*
+        version: link:../sear-assembly-base
+      '@searsuite/sear-assembly-commands':
+        specifier: workspace:*
+        version: link:../sear-assembly-commands
+      '@searsuite/sear-assembly-config':
+        specifier: workspace:*
+        version: link:../sear-assembly-config
+      '@searsuite/sear-assembly-editor-kernel':
+        specifier: workspace:*
+        version: link:../sear-assembly-editor-kernel
+      '@searsuite/sear-assembly-plugin':
+        specifier: workspace:*
+        version: link:../sear-assembly-plugin
+      '@searsuite/sear-domain-base':
+        specifier: workspace:*
+        version: link:../sear-domain-base
+      '@searsuite/sear-domain-formula-engine':
+        specifier: workspace:*
+        version: link:../sear-domain-formula-engine
+      '@searsuite/sear-domain-formula-engine-ts':
+        specifier: workspace:*
+        version: link:../sear-domain-formula-engine-ts
+      '@searsuite/sear-domain-ot':
+        specifier: workspace:*
+        version: link:../sear-domain-ot
+      '@searsuite/sear-foundation-di':
+        specifier: workspace:*
+        version: link:../sear-foundation-di
+      '@searsuite/sear-foundation-platform':
+        specifier: workspace:*
+        version: link:../sear-foundation-platform
+      '@searsuite/sear-foundation-subscription':
+        specifier: workspace:*
+        version: link:../sear-foundation-subscription
+
   ../searsuite/packages/sear-assembly-board:
     dependencies:
       '@searsuite/sear-assembly-commands':
@@ -41,6 +119,9 @@ importers:
       '@searsuite/sear-assembly-doc':
         specifier: workspace:*
         version: link:../sear-assembly-doc
+      '@searsuite/sear-assembly-editor-kernel':
+        specifier: workspace:*
+        version: link:../sear-assembly-editor-kernel
       '@searsuite/sear-assembly-plugin':
         specifier: workspace:*
         version: link:../sear-assembly-plugin
@@ -83,6 +164,9 @@ importers:
       '@searsuite/sear-assembly-config':
         specifier: workspace:*
         version: link:../sear-assembly-config
+      '@searsuite/sear-assembly-editor-kernel':
+        specifier: workspace:*
+        version: link:../sear-assembly-editor-kernel
       '@searsuite/sear-assembly-plugin':
         specifier: workspace:*
         version: link:../sear-assembly-plugin
@@ -260,6 +344,9 @@ importers:
       '@searsuite/sear-assembly-plugin':
         specifier: workspace:*
         version: link:../sear-assembly-plugin
+      '@searsuite/sear-domain-cell':
+        specifier: workspace:*
+        version: link:../sear-domain-cell
       '@searsuite/sear-domain-cell-types':
         specifier: workspace:*
         version: link:../sear-domain-cell-types
@@ -314,6 +401,9 @@ importers:
       '@searsuite/sear-plugin-cell-merge':
         specifier: workspace:*
         version: link:../sear-plugin-cell-merge
+      '@searsuite/sear-plugin-clipboard':
+        specifier: workspace:*
+        version: link:../sear-plugin-clipboard
 
   ../searsuite/packages/sear-assembly-doc-kernel:
     dependencies:
@@ -357,8 +447,53 @@ importers:
         specifier: workspace:*
         version: link:../sear-foundation-subscription
 
+  ../searsuite/packages/sear-assembly-editor-kernel:
+    dependencies:
+      '@searsuite/sear-assembly-commands':
+        specifier: workspace:*
+        version: link:../sear-assembly-commands
+      '@searsuite/sear-assembly-config':
+        specifier: workspace:*
+        version: link:../sear-assembly-config
+      '@searsuite/sear-assembly-plugin':
+        specifier: workspace:*
+        version: link:../sear-assembly-plugin
+      '@searsuite/sear-domain-collaboration':
+        specifier: workspace:*
+        version: link:../sear-domain-collaboration
+      '@searsuite/sear-domain-ot':
+        specifier: workspace:*
+        version: link:../sear-domain-ot
+      '@searsuite/sear-domain-state':
+        specifier: workspace:*
+        version: link:../sear-domain-state
+      '@searsuite/sear-domain-transaction':
+        specifier: workspace:*
+        version: link:../sear-domain-transaction
+      '@searsuite/sear-foundation-common':
+        specifier: workspace:*
+        version: link:../sear-foundation-common
+      '@searsuite/sear-foundation-di':
+        specifier: workspace:*
+        version: link:../sear-foundation-di
+      '@searsuite/sear-foundation-error':
+        specifier: workspace:*
+        version: link:../sear-foundation-error
+      '@searsuite/sear-foundation-platform':
+        specifier: workspace:*
+        version: link:../sear-foundation-platform
+      '@searsuite/sear-foundation-subscription':
+        specifier: workspace:*
+        version: link:../sear-foundation-subscription
+
   ../searsuite/packages/sear-assembly-headless:
     dependencies:
+      '@searsuite/sear-assembly-base':
+        specifier: workspace:*
+        version: link:../sear-assembly-base
+      '@searsuite/sear-assembly-base-kernel':
+        specifier: workspace:*
+        version: link:../sear-assembly-base-kernel
       '@searsuite/sear-assembly-board-kernel':
         specifier: workspace:*
         version: link:../sear-assembly-board-kernel
@@ -374,12 +509,21 @@ importers:
       '@searsuite/sear-assembly-workbook-kernel':
         specifier: workspace:*
         version: link:../sear-assembly-workbook-kernel
+      '@searsuite/sear-domain-base':
+        specifier: workspace:*
+        version: link:../sear-domain-base
       '@searsuite/sear-domain-formula-engine':
         specifier: workspace:*
         version: link:../sear-domain-formula-engine
       '@searsuite/sear-domain-formula-engine-ts':
         specifier: workspace:*
         version: link:../sear-domain-formula-engine-ts
+      '@searsuite/sear-domain-ot':
+        specifier: workspace:*
+        version: link:../sear-domain-ot
+      '@searsuite/sear-domain-transaction':
+        specifier: workspace:*
+        version: link:../sear-domain-transaction
       '@searsuite/sear-foundation-di':
         specifier: workspace:*
         version: link:../sear-foundation-di
@@ -431,6 +575,9 @@ importers:
 
   ../searsuite/packages/sear-assembly-setup:
     dependencies:
+      '@searsuite/sear-assembly-base':
+        specifier: workspace:*
+        version: link:../sear-assembly-base
       '@searsuite/sear-assembly-board':
         specifier: workspace:*
         version: link:../sear-assembly-board
@@ -464,6 +611,9 @@ importers:
       '@searsuite/sear-assembly-sheet-state':
         specifier: workspace:*
         version: link:../sear-assembly-sheet-state
+      '@searsuite/sear-domain-base':
+        specifier: workspace:*
+        version: link:../sear-domain-base
       '@searsuite/sear-domain-board':
         specifier: workspace:*
         version: link:../sear-domain-board
@@ -957,6 +1107,12 @@ importers:
         specifier: workspace:*
         version: link:../sear-plugin-sheet-data
 
+  ../searsuite/packages/sear-domain-base:
+    dependencies:
+      '@searsuite/sear-foundation-error':
+        specifier: workspace:*
+        version: link:../sear-foundation-error
+
   ../searsuite/packages/sear-domain-board:
     dependencies:
       '@searsuite/sear-domain-state':
@@ -1130,6 +1286,9 @@ importers:
 
   ../searsuite/packages/sear-domain-ot:
     dependencies:
+      '@searsuite/sear-domain-base':
+        specifier: workspace:*
+        version: link:../sear-domain-base
       '@searsuite/sear-domain-board':
         specifier: workspace:*
         version: link:../sear-domain-board
@@ -2742,6 +2901,9 @@ importers:
 
   packages/sear-browser-adapters:
     dependencies:
+      '@searsuite/sear-assembly-setup':
+        specifier: workspace:*
+        version: link:../../../searsuite/packages/sear-assembly-setup
       '@searsuite/sear-domain-collaboration':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-domain-collaboration
@@ -2787,6 +2949,9 @@ importers:
       '@searsuite/sear-render-metrics':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-render-metrics
+      '@searsuite/sear-render-node':
+        specifier: workspace:*
+        version: link:../../../searsuite/packages/sear-render-node
       '@searsuite/sear-render-scroll':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-render-scroll

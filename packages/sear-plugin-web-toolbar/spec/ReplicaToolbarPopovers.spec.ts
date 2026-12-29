@@ -1,4 +1,4 @@
-import { createReplicaToolbarPopovers } from '../src/ReplicaToolbarPopovers';
+import { createReplicaToolbarPopovers } from '../src/web/ReplicaToolbarPopovers';
 
 describe('ReplicaToolbarPopovers keyboard navigation', () => {
   afterEach(() => document.body.replaceChildren());

@@ -1,10 +1,10 @@
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { type RenderContext } from '@searsuite/sear-render-context';
 
 import { WebPointerCapture } from '../../src';
 
 function createCapture(eventTarget: EventTarget, root: HTMLElement): WebPointerCapture {
-  return new WebPointerCapture({ getRoot: () => root } as unknown as RenderContext, new BrowserPlatform(), eventTarget);
+  return new WebPointerCapture({ getRoot: () => root } as unknown as RenderContext, new WebPlatform(), eventTarget);
 }
 
 describe('WebPointerCapture', () => {

@@ -1,4 +1,4 @@
-import { WebSheetContextMenu } from '../src/WebSheetContextMenu';
+import { WebSheetContextMenu } from '../src/web/WebSheetContextMenu';
 
 describe('WebSheetContextMenu', () => {
   afterEach(() => document.body.replaceChildren());

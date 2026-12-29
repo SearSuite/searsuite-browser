@@ -1,7 +1,7 @@
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
-import { WebControlEventScope } from '../src/WebControlEventScope';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
+import { WebControlEventScope } from '../src/web/WebControlEventScope';
 it('uses the owning platform and disposes rebuilt descendants and retained control callbacks', () => {
-  const platform = new BrowserPlatform(),
+  const platform = new WebPlatform(),
     spy = jest.spyOn(platform, 'addEventListener'),
     scope = new WebControlEventScope(platform),
     root = document.createElement('div'),

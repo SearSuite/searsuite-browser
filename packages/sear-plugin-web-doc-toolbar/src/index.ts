@@ -4,8 +4,8 @@
  * @packageDocumentation
  */
 
-export { SearWebDocToolbar } from './SearWebDocToolbar';
+export { WebDocToolbar } from './web/WebDocToolbar';
 
-export { SearWebDocTableMenu } from './SearWebDocTableMenu';
+export { WebDocTableMenu } from './web/WebDocTableMenu';
 
-export { SearWebDocBlockHandlePlugin } from './SearWebDocBlockHandlePlugin';
+export { WebDocBlockHandlePlugin } from './web/WebDocBlockHandlePlugin';

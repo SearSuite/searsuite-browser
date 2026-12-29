@@ -22,9 +22,9 @@ import {
 } from "@searsuite/sear-assembly-doc";
 import { DocCommandBus } from "@searsuite/sear-assembly-commands";
 import { ObservationRegistry } from "@searsuite/sear-foundation-subscription";
-import { SearWebDocToolbar } from "../src";
+import { WebDocToolbar } from "../src";
 
-describe("SearWebDocToolbar", () => {
+describe("WebDocToolbar", () => {
   afterEach(() => {
     document.body.replaceChildren();
     document.head.replaceChildren();
@@ -105,7 +105,7 @@ describe("SearWebDocToolbar", () => {
       },
     });
     const target = document.createElement("div");
-    const toolbar = new SearWebDocToolbar({ commands, observations });
+    const toolbar = new WebDocToolbar({ commands, observations });
     toolbar.mount(target);
     const undo = target.querySelector<HTMLButtonElement>(
       '[data-testid="doc-undo"]'
@@ -140,7 +140,7 @@ describe("SearWebDocToolbar", () => {
     ]);
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new SearWebDocToolbar(createEditor(commands));
+    const toolbar = new WebDocToolbar(createEditor(commands));
 
     toolbar.mount(target);
 
@@ -163,7 +163,7 @@ describe("SearWebDocToolbar", () => {
   it("omits command controls when the feature is not registered", () => {
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new SearWebDocToolbar(createEditor(createCommands([])));
+    const toolbar = new WebDocToolbar(createEditor(createCommands([])));
 
     toolbar.mount(target);
 
@@ -176,7 +176,7 @@ describe("SearWebDocToolbar", () => {
     const commands = createCommands([InsertDocTableCommand.id]);
     const target = document.createElement("div");
     document.body.append(target);
-    const toolbar = new SearWebDocToolbar(createEditor(commands), { tableBlockActions: true });
+    const toolbar = new WebDocToolbar(createEditor(commands), { tableBlockActions: true });
     toolbar.mount(target);
     const button = target.querySelector<HTMLButtonElement>('[data-testid="doc-insert-table"]')!;
     button.click();
@@ -205,7 +205,7 @@ describe("SearWebDocToolbar", () => {
       SetDocParagraphSpacingAfterCommand.id,
     ]);
     const target = document.createElement("div");
-    const toolbar = new SearWebDocToolbar(createEditor(commands));
+    const toolbar = new WebDocToolbar(createEditor(commands));
     toolbar.mount(target);
     const line = target.querySelector<HTMLSelectElement>(
       '[data-testid="doc-line-spacing"]'
@@ -229,7 +229,7 @@ describe("SearWebDocToolbar", () => {
       SetDocParagraphSpacingAfterCommand.id,
     ]);
     const target = document.createElement("div");
-    const toolbar = new SearWebDocToolbar(
+    const toolbar = new WebDocToolbar(
       createEditor(commands, {
         color: { enabled: true, active: false, value: null },
       })
@@ -264,7 +264,7 @@ describe("SearWebDocToolbar", () => {
     const target = document.createElement("div");
     document.body.appendChild(target);
     const binding = createObservableEditor(commands);
-    const toolbar = new SearWebDocToolbar(binding.editor);
+    const toolbar = new WebDocToolbar(binding.editor);
 
     toolbar.mount(target);
 
@@ -311,7 +311,7 @@ describe("SearWebDocToolbar", () => {
     );
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new SearWebDocToolbar(binding.editor);
+    const toolbar = new WebDocToolbar(binding.editor);
 
     toolbar.mount(target);
 
@@ -350,7 +350,7 @@ describe("SearWebDocToolbar", () => {
     const target = document.createElement("div");
     document.body.appendChild(target);
     const binding = createObservableEditor(commands);
-    const toolbar = new SearWebDocToolbar(binding.editor);
+    const toolbar = new WebDocToolbar(binding.editor);
 
     toolbar.mount(target);
 
@@ -404,7 +404,7 @@ describe("SearWebDocToolbar", () => {
     );
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new SearWebDocToolbar(binding.editor);
+    const toolbar = new WebDocToolbar(binding.editor);
 
     toolbar.mount(target);
 
@@ -437,7 +437,7 @@ describe("SearWebDocToolbar", () => {
     const commands = createCommands([ToggleDocBoldCommand.id]);
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new SearWebDocToolbar(createEditor(commands));
+    const toolbar = new WebDocToolbar(createEditor(commands));
 
     toolbar.mount(target);
 
@@ -467,7 +467,7 @@ describe("SearWebDocToolbar", () => {
     );
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new SearWebDocToolbar(binding.editor);
+    const toolbar = new WebDocToolbar(binding.editor);
 
     toolbar.mount(target);
     const bold = target.querySelector<HTMLButtonElement>(
@@ -508,7 +508,7 @@ describe("SearWebDocToolbar", () => {
     const commands = createCommands([SetDocBoldCommand.id]);
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new SearWebDocToolbar(createEditor(commands));
+    const toolbar = new WebDocToolbar(createEditor(commands));
 
     toolbar.mount(target);
     target
@@ -545,7 +545,7 @@ describe("SearWebDocToolbar", () => {
       const commands = createCommands([toggleCommand.id]);
       const target = document.createElement("div");
       document.body.appendChild(target);
-      const toolbar = new SearWebDocToolbar(createEditor(commands));
+      const toolbar = new WebDocToolbar(createEditor(commands));
 
       toolbar.mount(target);
       const button = target.querySelector<HTMLButtonElement>(
@@ -566,7 +566,7 @@ describe("SearWebDocToolbar", () => {
     const commands = createCommands([setCommand.id]);
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new SearWebDocToolbar(createEditor(commands));
+    const toolbar = new WebDocToolbar(createEditor(commands));
 
     toolbar.mount(target);
     target.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)?.click();

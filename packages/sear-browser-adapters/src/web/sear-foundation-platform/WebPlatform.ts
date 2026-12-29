@@ -10,9 +10,9 @@ import { Platform, type PlatformFrameRequestCallback, type PlatformViewOffset } 
  * apps, and React Native should provide their own Platform implementations.
  */
 @Injectable()
-export class BrowserPlatform extends Platform {
-  /** DI token for resolving BrowserPlatform. */
-  public static readonly symbol: symbol = Symbol.for('BrowserPlatform');
+export class WebPlatform extends Platform {
+  /** DI token for resolving WebPlatform. */
+  public static readonly symbol: symbol = Symbol.for('WebPlatform');
 
   /** Schedules a callback for the next host animation frame. */
   requestAnimationFrame(callback: PlatformFrameRequestCallback): number {
@@ -79,7 +79,7 @@ export class BrowserPlatform extends Platform {
     options?: PlatformEventListenerOptions,
   ): () => void {
     if (!isEventTarget(target)) {
-      throw new SearError('BrowserPlatform.addEventListener requires an EventTarget target.');
+      throw new SearError('WebPlatform.addEventListener requires an EventTarget target.');
     }
     target.addEventListener(type, listener as EventListener, options);
     return function removeBrowserEventListener(): void {
@@ -90,7 +90,7 @@ export class BrowserPlatform extends Platform {
   /** Observes host-view size changes and returns an idempotent disposer. */
   observeResize(target: unknown, callback: (size: { width: number; height: number }) => void): () => void {
     if (!(target instanceof Element)) {
-      throw new SearError('BrowserPlatform.observeResize requires a DOM Element target.');
+      throw new SearError('WebPlatform.observeResize requires a DOM Element target.');
     }
 
     if (typeof ResizeObserver !== 'undefined') {

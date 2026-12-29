@@ -403,7 +403,7 @@ export function createReplicaToolbar(
  * Builds a static toolbar replica from caller-supplied groups for focused renderer tests.
  *
  * This helper exercises replica-only DOM branches without changing the production toolbar
- * configuration. Production hosts should mount `SearWebToolbar`, which uses command-backed groups.
+ * configuration. Production hosts should mount `WebToolbar`, which uses command-backed groups.
  */
 export function createReplicaToolbarForTesting(
   testGroups: readonly ReplicaToolbarGroup[],

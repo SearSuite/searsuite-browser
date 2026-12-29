@@ -1,6 +1,6 @@
-import { getLargeTranslationNormalization } from '../../src/sear-render-context/WebRenderTransform';
-import { WebCanvasRenderContext } from '../../src/sear-render-context/WebCanvasRenderContext';
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { getLargeTranslationNormalization } from '../../src/web/sear-render-context/WebRenderTransform';
+import { WebCanvasRenderContext } from '../../src/web/sear-render-context/WebCanvasRenderContext';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 
 function createCanvasContext() {
   const canvas = document.createElement('canvas');
@@ -9,7 +9,7 @@ function createCanvasContext() {
     clientWidth: { configurable: true, value: 100 },
   });
   const native = canvas.getContext('2d') as CanvasRenderingContext2D;
-  return { canvas, native, render: new WebCanvasRenderContext(canvas, false, new BrowserPlatform()) };
+  return { canvas, native, render: new WebCanvasRenderContext(canvas, false, new WebPlatform()) };
 }
 
 describe('WebCanvasRenderContext', () => {

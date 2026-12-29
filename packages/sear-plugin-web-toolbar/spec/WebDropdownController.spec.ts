@@ -1,5 +1,5 @@
 import { SheetCommandBus, SheetQueryRegistry, LocalActionCommand } from '@searsuite/sear-assembly-commands';
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
 import { GetActiveCell } from '@searsuite/sear-plugin-selection';
 import { IsCellEditingQuery, CommitCellEditCommand } from '@searsuite/sear-plugin-cell-editor';
@@ -12,12 +12,12 @@ import {
   type DropdownCellSnapshot,
   type DropdownCellInput,
 } from '@searsuite/sear-plugin-dropdown';
-import { WebDropdownController } from '../src/dropdown/WebDropdownController';
+import { WebDropdownController } from '../src/web/dropdown/WebDropdownController';
 import { WebTextInput } from '@searsuite/sear-browser-adapters';
 function harness(textInput?: WebTextInput) {
   const commands = new SheetCommandBus(),
     queries = new SheetQueryRegistry(),
-    platform = new BrowserPlatform(),
+    platform = new WebPlatform(),
     observations = new ObservationRegistry(platform);
   let editing = false,
     blocked = false;

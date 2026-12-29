@@ -51,7 +51,7 @@ ${docActionPanelStyles}
 `;
 
 /** Optional Web host control for the actions contributed by the Doc table plugin. */
-export class SearWebDocTableMenu {
+export class WebDocTableMenu {
   readonly #editor: DocEditor;
   readonly #tableBlockActions: boolean;
   #root: HTMLElement | undefined;

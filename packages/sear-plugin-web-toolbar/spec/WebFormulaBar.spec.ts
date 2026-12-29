@@ -4,7 +4,7 @@ import { Platform } from '@searsuite/sear-foundation-platform';
 import { IFormulaRichResultProvider } from '@searsuite/sear-domain-formula-engine';
 import { SearCoreSheet } from '@searsuite/sear-assembly-core';
 import { LocalActionCommand, SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
-import { BrowserPlatform, WebTextInput } from '@searsuite/sear-browser-adapters';
+import { WebPlatform, WebTextInput } from '@searsuite/sear-browser-adapters';
 import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
 import {
   FormulaInputAssistObservation,
@@ -15,13 +15,13 @@ import {
 } from '@searsuite/sear-plugin-cell-editor';
 import { SelectRangeCommand } from '@searsuite/sear-plugin-selection';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
-import { WebFormulaBar } from '../src/WebFormulaBar';
+import { WebFormulaBar } from '../src/web/WebFormulaBar';
 
 function withEditingFormulaBar(
   check: (input: HTMLTextAreaElement, onDraft: jest.Mock, onSuggestionKey: jest.Mock) => void,
   text = '=SU'
 ) {
-  const platform = new BrowserPlatform();
+  const platform = new WebPlatform();
   const commands = new SheetCommandBus();
   const queries = new SheetQueryRegistry();
   const observations = new ObservationRegistry(platform);
@@ -118,7 +118,7 @@ it('BUG-1165 moves the focused formula-bar caret with Home and End while suggest
 });
 
 it('BUG-947 restores the editor input after a name-box jump so typing reaches the cell editor', () => {
-  const platform = new BrowserPlatform();
+  const platform = new WebPlatform();
   const commands = new SheetCommandBus();
   const queries = new SheetQueryRegistry();
   const observations = new ObservationRegistry(platform);
@@ -187,7 +187,7 @@ it('BUG-947 restores the editor input after a name-box jump so typing reaches th
 });
 
 it('BUG-927 selects an absolute A1 address from the name box', () => {
-  const platform = new BrowserPlatform();
+  const platform = new WebPlatform();
   const commands = new SheetCommandBus();
   const queries = new SheetQueryRegistry();
   const observations = new ObservationRegistry(platform);
@@ -234,7 +234,7 @@ it('BUG-927 selects an absolute A1 address from the name box', () => {
 });
 
 it('BUG-925 selects complete rows and columns from the name box', () => {
-  const platform = new BrowserPlatform();
+  const platform = new WebPlatform();
   const commands = new SheetCommandBus();
   const queries = new SheetQueryRegistry();
   const observations = new ObservationRegistry(platform);
@@ -285,7 +285,7 @@ it('BUG-925 selects complete rows and columns from the name box', () => {
 
 it('009-03 resolves the standalone formula bar without a workbook navigation companion', () => {
   const services = new Container();
-  const platform = new BrowserPlatform();
+  const platform = new WebPlatform();
   services.registerInstance(Platform.symbol, platform);
   services.registerInstance(SheetCommandBus.symbol, new SheetCommandBus());
   services.registerInstance(SheetQueryRegistry.symbol, new SheetQueryRegistry());

@@ -1,4 +1,4 @@
-import { WebFileDownload, BrowserPlatform } from '../../src';
+import { WebFileDownload, WebPlatform } from '../../src';
 import { SearError } from '@searsuite/sear-foundation-error';
 it('owns object URLs, delayed releases and teardown without callbacks surviving destruction', () => {
   const originalCreate = URL.createObjectURL,
@@ -8,7 +8,7 @@ it('owns object URLs, delayed releases and teardown without callbacks surviving 
   URL.createObjectURL = create;
   URL.revokeObjectURL = revoke;
   const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {}),
-    platform = new BrowserPlatform(),
+    platform = new WebPlatform(),
     callbacks: (() => void)[] = [];
   jest.spyOn(platform, 'setTimeout').mockImplementation((callback) => {
     callbacks.push(callback);
@@ -46,7 +46,7 @@ it('removes native elements and revokes URLs when a save fails', () => {
   const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {
     throw new Error('save failed');
   });
-  const adapter = new WebFileDownload(new BrowserPlatform());
+  const adapter = new WebFileDownload(new WebPlatform());
   try {
     expect(() => adapter.download({ name: 'x', mediaType: 'text/plain', data: 'x' })).toThrow(SearError);
     expect(revoke).toHaveBeenCalledWith('blob:failure');
@@ -76,7 +76,7 @@ it.each(['url', 'element'])('normalizes native %s creation failures and releases
           throw new Error('element unavailable');
         })
       : null;
-  const adapter = new WebFileDownload(new BrowserPlatform());
+  const adapter = new WebFileDownload(new WebPlatform());
   try {
     expect(() => adapter.download({ name: 'a.svg', mediaType: 'image/svg+xml', data: '<svg/>' })).toThrow(SearError);
     if (stage === 'element') expect(revoke).toHaveBeenCalledWith('blob:early');

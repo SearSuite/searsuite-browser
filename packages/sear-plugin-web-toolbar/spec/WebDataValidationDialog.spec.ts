@@ -1,4 +1,4 @@
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { type SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
 import {
@@ -11,8 +11,8 @@ import {
   RemoveDataValidationRuleCommand,
   SetDataValidationRuleCommand,
 } from '@searsuite/sear-plugin-data-validation';
-import { WebDataValidationDialog } from '../src/WebDataValidationDialog';
-import { TOOLBAR_CSS } from '../src/ToolbarCSS';
+import { WebDataValidationDialog } from '../src/web/WebDataValidationDialog';
+import { TOOLBAR_CSS } from '../src/web/ToolbarCSS';
 
 describe('WebDataValidationDialog', () => {
   afterEach(() => document.body.replaceChildren());
@@ -23,7 +23,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [12, 6], focus: [12, 6] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Formula);
     const formula = document.querySelector<HTMLInputElement>('input[aria-label="Custom formula"]')!;
@@ -54,7 +54,7 @@ describe('WebDataValidationDialog', () => {
         { run } as unknown as SheetCommandBus,
         {} as SheetQueryRegistry,
         () => ({ anchor: [12, 5], focus: [12, 5] }),
-        new BrowserPlatform()
+        new WebPlatform()
       );
       dialog.openCreate(DataValidationKind.Dropdown);
       const source = document.querySelector<HTMLSelectElement>('select[aria-label="Option source"]')!;
@@ -92,7 +92,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [12, 5], focus: [12, 5] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Dropdown);
     const options = document.querySelector<HTMLElement>('.sear-validation-options')!;
@@ -125,7 +125,7 @@ describe('WebDataValidationDialog', () => {
       { run: jest.fn() } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [14, 3], focus: [14, 3] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Number);
     const tabs = document.querySelectorAll<HTMLButtonElement>('.sear-validation-tabs button');
@@ -149,7 +149,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [14, 3], focus: [14, 3] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Number, {
       row: 14,
@@ -194,7 +194,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [14, 3], focus: [14, 3] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Number);
     const promptEnabled = Array.from(document.querySelectorAll('label'))
@@ -231,7 +231,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [14, 3], focus: [14, 3] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Number, {
       row: 14,
@@ -273,7 +273,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [19, 9], focus: [19, 9] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Number);
     const checkbox = (name: string) =>
@@ -316,7 +316,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       queries,
       () => ({ anchor: [19, 11], focus: [19, 11] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.IdentityCard);
     const range = document.querySelector<HTMLInputElement>('input[aria-label="Cell range"]')!;
@@ -355,7 +355,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       queries,
       () => ({ anchor: [22, 11], focus: [22, 11] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Dropdown);
     const source = document.querySelector<HTMLSelectElement>('select[aria-label="Option source"]')!;
@@ -398,7 +398,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [1, 1], focus: [3, 1] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Number);
     Array.from(document.querySelectorAll('label'))
@@ -442,7 +442,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [181, 18], focus: [181, 18] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Date);
     Array.from(document.querySelectorAll('label'))
@@ -480,7 +480,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [23, 11], focus: [23, 11] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Date);
     expect(document.querySelector('.sear-validation-date-hint')?.textContent).toContain('YYYY/M/D');
@@ -519,7 +519,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [19, 11], focus: [19, 11] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Number);
     Array.from(document.querySelectorAll('label'))
@@ -567,7 +567,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [181, 16], focus: [181, 16] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Text);
     const mode = document.querySelector<HTMLSelectElement>('select[aria-label="Validate"]')!;
@@ -605,7 +605,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [20, 3], focus: [20, 3] }),
-      new BrowserPlatform(),
+      new WebPlatform(),
       () => [
         { anchor: [20, 1], focus: [20, 1] },
         { anchor: [20, 3], focus: [20, 3] },
@@ -651,7 +651,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       queries as unknown as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [2, 0] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate();
     document.querySelector<HTMLSelectElement>('select[aria-label="Option source"]')!.value = 'range';
@@ -682,7 +682,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [0, 0] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate();
     const optionInputs = () =>
@@ -721,7 +721,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [20, 11], focus: [20, 11] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Dropdown);
     const labels = () =>
@@ -766,7 +766,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [19, 5], focus: [19, 5] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Dropdown);
     const labels = Array.from(document.querySelectorAll<HTMLInputElement>('[data-role="validation-option-text"]'));
@@ -796,7 +796,7 @@ describe('WebDataValidationDialog', () => {
       { run: jest.fn() } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [0, 0] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate();
     const rows = () => Array.from(document.querySelectorAll<HTMLElement>('.sear-validation-option'));
@@ -829,7 +829,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [0, 0] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openCreate(DataValidationKind.Text);
     const mode = document.querySelector<HTMLSelectElement>('select[aria-label="Validate"]')!;
@@ -879,7 +879,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [20, 2], focus: [20, 2] }),
-      new BrowserPlatform(),
+      new WebPlatform(),
       undefined,
       (kind) => !unavailable.has(kind)
     );
@@ -936,7 +936,7 @@ describe('WebDataValidationDialog', () => {
       { run } as unknown as SheetCommandBus,
       queries as unknown as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [1, 1] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openManage();
     expect(document.querySelectorAll('.sear-cell-highlight-rule')).toHaveLength(1);
@@ -970,7 +970,7 @@ describe('WebDataValidationDialog', () => {
       { run: jest.fn() } as unknown as SheetCommandBus,
       { run: jest.fn(() => entries) } as unknown as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [0, 0] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openManage();
     const scope = document.querySelector<HTMLSelectElement>('select[aria-label="Scope"]')!;
@@ -1026,7 +1026,7 @@ describe('WebDataValidationDialog', () => {
       { run: jest.fn() } as unknown as SheetCommandBus,
       { run: jest.fn(() => entries) } as unknown as SheetQueryRegistry,
       () => ({ anchor: [12, 5], focus: [12, 5] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openManage();
     const rows = Array.from(document.querySelectorAll<HTMLElement>('.sear-cell-highlight-rule'));
@@ -1068,7 +1068,7 @@ describe('WebDataValidationDialog', () => {
       { run: jest.fn() } as unknown as SheetCommandBus,
       { run: jest.fn(() => entries) } as unknown as SheetQueryRegistry,
       () => ({ anchor: [14, 9], focus: [14, 9] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
     dialog.openManage();
     const scope = document.querySelector<HTMLSelectElement>('select[aria-label="Scope"]')!;

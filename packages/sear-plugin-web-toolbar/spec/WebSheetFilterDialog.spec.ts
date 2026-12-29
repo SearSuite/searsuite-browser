@@ -11,7 +11,7 @@ import {
   type SheetFilterDefinition,
   type SheetFilterValueCount,
 } from '@searsuite/sear-plugin-filter';
-import { WebSheetFilterDialog } from '../src/WebSheetFilterDialog';
+import { WebSheetFilterDialog } from '../src/web/WebSheetFilterDialog';
 import { SheetSortDirection, SortSheetRangeCommand } from '@searsuite/sear-plugin-sort';
 import { WebKeyboardRouter } from '@searsuite/sear-browser-adapters';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';

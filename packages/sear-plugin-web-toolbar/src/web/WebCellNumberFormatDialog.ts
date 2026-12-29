@@ -11,8 +11,8 @@ import {
   type SheetCellProtection,
   type SheetCellProtectionSelection,
 } from '@searsuite/sear-plugin-cell-format';
-import { classifyExcelCode } from './classifyExcelCode';
-import { validateExcelCode } from './validateExcelCode';
+import { classifyExcelCode } from '../classifyExcelCode';
+import { validateExcelCode } from '../validateExcelCode';
 
 interface CellNumberFormatPreset {
   readonly label: string;
@@ -197,7 +197,7 @@ export interface CellFormatDialogSections {
 }
 
 /** Web number-format settings dialog with category-specific preset menus and custom Excel code input. */
-export class CellNumberFormatDialog {
+export class WebCellNumberFormatDialog {
   #dialog: HTMLDialogElement | null = null;
 
   public open(options: {

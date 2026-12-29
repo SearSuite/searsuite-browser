@@ -1,13 +1,13 @@
-import { CellNumberFormatDialog } from '../src/CellNumberFormatDialog';
+import { WebCellNumberFormatDialog } from '../src/web/WebCellNumberFormatDialog';
 import { CellFormats } from '@searsuite/sear-domain-cell-types';
-import { CellNumberFormatMenu } from '../src/CellNumberFormatMenu';
+import { WebCellNumberFormatMenu } from '../src/web/WebCellNumberFormatMenu';
 import { validateExcelCode } from '../src/validateExcelCode';
 
-describe('CellNumberFormatDialog accessibility', () => {
-  let dialog: CellNumberFormatDialog;
+describe('WebCellNumberFormatDialog accessibility', () => {
+  let dialog: WebCellNumberFormatDialog;
 
   beforeEach(() => {
-    dialog = new CellNumberFormatDialog();
+    dialog = new WebCellNumberFormatDialog();
     dialog.open({ currentFormat: null, onApply: () => void 0 });
   });
 
@@ -44,7 +44,7 @@ describe('CellNumberFormatDialog accessibility', () => {
 
   it('BUG-098 classifies color directives as numeric, including after reopening the dialog', () => {
     const format = CellFormats.excelCode('#,##0.00;[Red]-#,##0.00');
-    expect(CellNumberFormatMenu.describe(format)).toBe('Number');
+    expect(WebCellNumberFormatMenu.describe(format)).toBe('Number');
     dialog.open({ currentFormat: format, sampleValue: -12, onApply: () => void 0 });
     expect(document.querySelector<HTMLButtonElement>('[data-category="number"]')?.getAttribute('aria-pressed')).toBe('true');
     expect(document.querySelector('.sear-number-format-dialog__preview')?.textContent).toBe('-12.00');
@@ -52,7 +52,7 @@ describe('CellNumberFormatDialog accessibility', () => {
 
   it('BUG-505 keeps quoted color names as literals and classifies the format as custom', () => {
     const format = CellFormats.excelCode('0"[Red]"');
-    expect(CellNumberFormatMenu.describe(format)).toBe('Custom');
+    expect(WebCellNumberFormatMenu.describe(format)).toBe('Custom');
     dialog.open({ currentFormat: format, sampleValue: 5, onApply: () => void 0 });
     expect(document.querySelector<HTMLButtonElement>('[data-category="custom"]')?.getAttribute('aria-pressed')).toBe('true');
     expect(document.querySelector('.sear-number-format-dialog__preview')?.textContent).toBe('5[Red]');
@@ -67,7 +67,7 @@ describe('CellNumberFormatDialog accessibility', () => {
     expect(validateExcelCode('[')).toBe(false);
     expect(validateExcelCode('[Color57]0')).toBe(false);
     expect(validateExcelCode('0;0;0;0;0')).toBe(false);
-    expect(CellNumberFormatMenu.describe(CellFormats.excelCode('[Bad]0'))).toBe('Custom');
+    expect(WebCellNumberFormatMenu.describe(CellFormats.excelCode('[Bad]0'))).toBe('Custom');
 
     let applied = null as ReturnType<typeof CellFormats.excelCode> | null;
     dialog.open({ currentFormat: null, sampleValue: 42, onApply: (format) => {

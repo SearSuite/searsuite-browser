@@ -1,4 +1,4 @@
-import { WebRenderContext } from '../../src/sear-render-context/WebRenderContext';
+import { WebRenderContext } from '../../src/web/sear-render-context/WebRenderContext';
 
 describe('WebRenderContext', () => {
   afterEach(() => {

@@ -5,15 +5,15 @@
  */
 
 export {
-  SearWebBottomBar,
-  type SearWebBottomBarCreateSheetStateInput,
-  type SearWebBottomBarMountOptions,
-  type SearWebBottomBarWorkbookBinding,
-} from './SearWebBottomBar';
+  WebBottomBar,
+  type WebBottomBarCreateSheetStateInput,
+  type WebBottomBarMountOptions,
+  type WebBottomBarWorkbookBinding,
+} from './web/WebBottomBar';
 export { SheetBottomBarAdapter } from './SheetBottomBarAdapter';
 export { SheetStatusBarAdapter } from './SheetStatusBarAdapter';
 export { SheetTabBarAdapter } from './SheetTabBarAdapter';
 export { type SheetStatusBarModel, type SheetTabBarItem, type SheetTabBarModel } from './SheetBottomBarModels';
-export { WebSheetTabBar } from './WebSheetTabBar';
-export { WebSheetStatusBar } from './WebSheetStatusBar';
-export { SHEET_BOTTOM_BAR_CSS } from './SheetBottomBarCSS';
+export { WebSheetTabBar } from './web/WebSheetTabBar';
+export { WebSheetStatusBar } from './web/WebSheetStatusBar';
+export { SHEET_BOTTOM_BAR_CSS } from './web/SheetBottomBarCSS';

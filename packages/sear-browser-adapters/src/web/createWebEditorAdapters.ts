@@ -1,7 +1,7 @@
 import { type Container } from '@searsuite/sear-foundation-di';
 import { type RenderContext } from '@searsuite/sear-render-context';
 import { Scroller } from '@searsuite/sear-render-scroll';
-import { BrowserPlatform } from './sear-foundation-platform/BrowserPlatform';
+import { WebPlatform } from './sear-foundation-platform/WebPlatform';
 import { WebCursorEngine } from './sear-render-cursor/WebCursorEngine';
 import { WebEventRegistrar } from './sear-render-event-engine/WebEventRegistrar';
 import { WebKeyboardRouter } from './sear-render-input/WebKeyboardRouter';
@@ -15,7 +15,7 @@ export function createWebEditorAdapters(
   options?: { readonly keyboardEventTarget?: EventTarget },
 ) {
   return {
-    platform: BrowserPlatform,
+    platform: WebPlatform,
     scroller: WebScroller,
     eventRegistrar: WebEventRegistrar,
     textInput: WebTextInput,

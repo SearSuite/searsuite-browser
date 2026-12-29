@@ -25,7 +25,7 @@ import {
   UndoDocCommand,
 } from "@searsuite/sear-assembly-doc";
 import { SearToolbar } from "@searsuite/sear-plugin-web-toolbar";
-import { docToolbarMarkup, docToolbarStyles } from "./layout";
+import { docToolbarMarkup, docToolbarStyles } from "../layout";
 import { mountDocTableSizePicker } from "./DocTableSizePicker";
 
 type Host = Pick<DocEditor, "commands" | "observations">;
@@ -43,8 +43,8 @@ const toggles = [
 ] as const;
 
 /** Browser controls for commands installed in a standalone document editor. */
-export class SearWebDocToolbar extends SearToolbar {
-  public static readonly symbol = Symbol.for("SearWebDocToolbar");
+export class WebDocToolbar extends SearToolbar {
+  public static readonly symbol = Symbol.for("WebDocToolbar");
   readonly #editor: Host;
   readonly #tableBlockActions: boolean;
   #root: HTMLElement | null = null;

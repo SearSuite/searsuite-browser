@@ -1,6 +1,6 @@
 import { type SheetCommandBus, type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { AddCellHighlightRuleCommand, CellHighlightKind, CellHighlightStyle, CellHighlightValueOperator, RemoveCellHighlightRuleCommand } from '@searsuite/sear-plugin-cell-highlight';
-import { WebCellHighlightDialog } from '../src/WebCellHighlightDialog';
+import { WebCellHighlightDialog } from '../src/web/WebCellHighlightDialog';
 
 describe('WebCellHighlightDialog', () => {
   afterEach(() => document.body.replaceChildren());

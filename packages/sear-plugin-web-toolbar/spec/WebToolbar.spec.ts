@@ -13,7 +13,7 @@ import {
   StrikethroughTextStyleKey,
 } from '@searsuite/sear-assembly-doc';
 import type { Platform } from '@searsuite/sear-foundation-platform';
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
 import { InsertCheckboxesCommand, ReadCheckboxRangeQuery } from '@searsuite/sear-plugin-checkbox';
 import { DropdownPickerRequest, ReadDropdownCellQuery } from '@searsuite/sear-plugin-dropdown';
@@ -117,9 +117,9 @@ import { Rect as RectRange } from '@searsuite/sear-foundation-rect';
 import { SetSheetFreezeCommand } from '@searsuite/sear-plugin-freeze';
 import { SetSheetRowsFixedCommand } from '@searsuite/sear-plugin-fixed-row';
 import { FakeSheetEmbeddedEditor, type SheetEmbeddedEditor, SheetEmbeddedEditHistoryObservation, SheetEmbeddedInlineStyleObservation } from '@searsuite/sear-sheet-editor-contract';
-import { HeadlessToolbar, SearWebToolbar } from '../src';
-import { CellNumberFormatDialog } from '../src/CellNumberFormatDialog';
-import { createReplicaToolbar, createReplicaToolbarForTesting, SheetToolbarControlId } from '../src/ReplicaToolbar';
+import { HeadlessToolbar, WebToolbar } from '../src';
+import { WebCellNumberFormatDialog } from '../src/web/WebCellNumberFormatDialog';
+import { createReplicaToolbar, createReplicaToolbarForTesting, SheetToolbarControlId } from '../src/web/ReplicaToolbar';
 
 function disabledInlineStyleState(): InlineStyleState {
   return {
@@ -156,8 +156,8 @@ function createToolbar(
     confirm: async () => true,
     destroy: () => void 0,
   }
-): SearWebToolbar {
-  return new SearWebToolbar(
+): WebToolbar {
+  return new WebToolbar(
     core,
     platform,
     embeddedEditor,
@@ -169,14 +169,14 @@ function createToolbar(
   );
 }
 
-describe('SearWebToolbar', () => {
+describe('WebToolbar', () => {
   afterEach(() => {
     document.body.replaceChildren();
     document.head.replaceChildren();
   });
 
   it('BUGS-88 displays distinct formatting panels and applies alignment and protection options', () => {
-    const dialog = new CellNumberFormatDialog();
+    const dialog = new WebCellNumberFormatDialog();
     const onApply = jest.fn(), onApplyWrap = jest.fn(), onApplyIndent = jest.fn();
     const protection = { currentProtection: { locked: true, hidden: false }, onApplyProtection: jest.fn() };
     dialog.open({
@@ -249,7 +249,7 @@ describe('SearWebToolbar', () => {
       apply(input);
       return new LocalActionCommand(SetRangeCellProtectionCommand.id, () => {});
     });
-    const toolbar = createToolbar(core, new BrowserPlatform(), new FakeSheetEmbeddedEditor(), commands, undefined, queries);
+    const toolbar = createToolbar(core, new WebPlatform(), new FakeSheetEmbeddedEditor(), commands, undefined, queries);
     toolbar.mount(host);
     try {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', ctrlKey: true, cancelable: true }));
@@ -271,7 +271,7 @@ describe('SearWebToolbar', () => {
   });
 
   it('BUGS-79 exposes checkbox insertion and dropdown configuration from the toolbar', () => {
-    const platform = new BrowserPlatform();
+    const platform = new WebPlatform();
     const observations = new ObservationRegistry(platform);
     const surface = document.createElement('div');
     const host = document.createElement('div');
@@ -290,7 +290,7 @@ describe('SearWebToolbar', () => {
     queries.register(ReadDropdownCellQuery, () => null);
     queries.register(ReadDataValidationRulesQuery, () => []);
     observations.register(DropdownPickerRequest, { subscribe: () => () => {} });
-    const toolbar = new SearWebToolbar(
+    const toolbar = new WebToolbar(
       core, platform, new FakeSheetEmbeddedEditor(), new InMemorySheetClipboard(),
       { confirm: async () => true, destroy: () => {} }, commands, undefined, queries, observations,
     );
@@ -428,7 +428,7 @@ describe('SearWebToolbar', () => {
       read: jest.fn(async () => null),
       write: jest.fn(async () => void 0),
     };
-    const toolbar = new SearWebToolbar(
+    const toolbar = new WebToolbar(
       core,
       platform,
       new FakeSheetEmbeddedEditor(),
@@ -472,7 +472,7 @@ describe('SearWebToolbar', () => {
         columnLimit: 200,
       });
     });
-    const toolbar = new SearWebToolbar(
+    const toolbar = new WebToolbar(
       core,
       platform,
       new FakeSheetEmbeddedEditor(),
@@ -515,7 +515,7 @@ describe('SearWebToolbar', () => {
         'Paste would write into a hidden merged cell.'
       );
     });
-    const toolbar = new SearWebToolbar(
+    const toolbar = new WebToolbar(
       core,
       platform,
       new FakeSheetEmbeddedEditor(),
@@ -1279,7 +1279,7 @@ describe('SearWebToolbar', () => {
     expect(target.querySelector('.sear-toolbar--command-backed')).toBeNull();
     expect(target.querySelector('[data-testid="toolbar-bold"]')?.classList.contains('disabled')).toBe(true);
     expect(platform.warn).toHaveBeenCalledWith(
-      'SearWebToolbar command-backed actions are unavailable: SheetCommandBus is missing.'
+      'WebToolbar command-backed actions are unavailable: SheetCommandBus is missing.'
     );
     toolbar.destroy();
   });

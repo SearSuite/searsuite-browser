@@ -1,13 +1,13 @@
-import { imageHref, imageWidth, imageHeight, readSvgDimension } from '../../src/sear-render-context/SvgImageSource';
-import { normalizePathData, normalizeTranslatedElement } from '../../src/sear-render-context/SvgTranslatedGeometry';
-import { getLargeTranslationNormalization } from '../../src/sear-render-context/WebRenderTransform';
-import { WebSvgRenderContext } from '../../src/sear-render-context/WebSvgRenderContext';
+import { imageHref, imageWidth, imageHeight, readSvgDimension } from '../../src/web/sear-render-context/SvgImageSource';
+import { normalizePathData, normalizeTranslatedElement } from '../../src/web/sear-render-context/SvgTranslatedGeometry';
+import { getLargeTranslationNormalization } from '../../src/web/sear-render-context/WebRenderTransform';
+import { WebSvgRenderContext } from '../../src/web/sear-render-context/WebSvgRenderContext';
 import { type Platform } from '@searsuite/sear-foundation-platform';
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
-function createContext(platform: Platform = new BrowserPlatform()): WebSvgRenderContext {
+function createContext(platform: Platform = new WebPlatform()): WebSvgRenderContext {
   const root = document.createElementNS(SVG_NAMESPACE, 'svg');
   root.setAttribute('width', '400');
   root.setAttribute('height', '300');
@@ -538,7 +538,7 @@ describe('WebSvgRenderContext', () => {
   });
 
   it('disconnects registered resize observers when removing listeners', () => {
-    const platform = new BrowserPlatform();
+    const platform = new WebPlatform();
     const disconnect = jest.fn();
     jest.spyOn(platform, 'observeResize').mockReturnValue(disconnect);
     const context = createContext(platform);

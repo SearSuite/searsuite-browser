@@ -9,7 +9,7 @@ import { type SheetDocumentState } from '@searsuite/sear-assembly-sheet-state';
 import { SelectRangeCommand } from '@searsuite/sear-plugin-selection';
 import { IsCellEditingQuery } from '@searsuite/sear-plugin-cell-editor';
 import {
-  SearWebBottomBar,
+  WebBottomBar,
   SheetStatusBarAdapter,
   SheetTabBarAdapter,
   WebSheetStatusBar,
@@ -18,10 +18,10 @@ import {
   type SheetTabBarModel,
 } from '../src';
 
-describe('SearWebBottomBar', () => {
+describe('WebBottomBar', () => {
   it('BUG-895 and BUG-1106 switch sheets only outside cell editing', () => {
     const workbook = createWorkbook();
-    const bottomBar = new SearWebBottomBar(createPlatform());
+    const bottomBar = new WebBottomBar(createPlatform());
     const target = document.createElement('div');
     const gridInput = document.createElement('input');
     gridInput.id = 'searTextInput';
@@ -128,7 +128,7 @@ describe('SearWebBottomBar', () => {
 
   it('mounts the bottom sheet tab/status bar replica', () => {
     const platform = createPlatform();
-    const bottomBar = new SearWebBottomBar(platform);
+    const bottomBar = new WebBottomBar(platform);
     const target = document.createElement('div');
     document.body.appendChild(target);
 
@@ -142,7 +142,7 @@ describe('SearWebBottomBar', () => {
 
   it('reuses CSS and replaces the existing bar on repeated mount', () => {
     const platform = createPlatform();
-    const bottomBar = new SearWebBottomBar(platform);
+    const bottomBar = new WebBottomBar(platform);
     const target = document.createElement('div');
     document.body.appendChild(target);
 
@@ -155,7 +155,7 @@ describe('SearWebBottomBar', () => {
 
   it('reports unavailable actions through a transient toast', () => {
     const platform = createPlatform();
-    const bottomBar = new SearWebBottomBar(platform);
+    const bottomBar = new WebBottomBar(platform);
     const target = document.createElement('div');
     document.body.appendChild(target);
 
@@ -175,7 +175,7 @@ describe('SearWebBottomBar', () => {
     const commandSubscription = jest.spyOn(WorkbookCommandBus.prototype, 'subscribe');
     const workbook = createWorkbook();
     commandSubscription.mockClear();
-    const bottomBar = new SearWebBottomBar(platform);
+    const bottomBar = new WebBottomBar(platform);
     const target = document.createElement('div');
     document.body.appendChild(target);
 
@@ -202,7 +202,7 @@ describe('SearWebBottomBar', () => {
 
   it('BUG-621 keeps focus on the new sheet tab after activation rebuilds the bar', () => {
     const workbook = createWorkbook();
-    const bottomBar = new SearWebBottomBar(createPlatform());
+    const bottomBar = new WebBottomBar(createPlatform());
     const target = document.createElement('div');
     document.body.appendChild(target);
     bottomBar.mount(target, { workbook: { editor: workbook } });
@@ -220,7 +220,7 @@ describe('SearWebBottomBar', () => {
 
   it('BUG-621 keeps tab focus when the host remounts the bottom bar', () => {
     const workbook = createWorkbook();
-    const bottomBar = new SearWebBottomBar(createPlatform());
+    const bottomBar = new WebBottomBar(createPlatform());
     const target = document.createElement('div');
     document.body.appendChild(target);
     const options = { workbook: { editor: workbook } };
@@ -239,7 +239,7 @@ describe('SearWebBottomBar', () => {
   it('adds workbook sheets with a host-created sheet state', () => {
     const platform = createPlatform();
     const workbook = createWorkbook();
-    const bottomBar = new SearWebBottomBar(platform);
+    const bottomBar = new WebBottomBar(platform);
     const target = document.createElement('div');
     const createdState = {} as SheetDocumentState;
     document.body.appendChild(target);
@@ -274,7 +274,7 @@ describe('SearWebBottomBar', () => {
 
   it('BUG-262 renames a new sheet from its tab and keeps invalid names editable', () => {
     const workbook = createWorkbook();
-    const bottomBar = new SearWebBottomBar(createPlatform());
+    const bottomBar = new WebBottomBar(createPlatform());
     const target = document.createElement('div');
     document.body.appendChild(target);
     bottomBar.mount(target, { workbook: { editor: workbook, createSheetState: () => ({} as SheetDocumentState) } });
@@ -317,7 +317,7 @@ describe('SearWebBottomBar', () => {
 
   it('BUG-263 deletes a new sheet through its tab menu only after confirmation', () => {
     const workbook = createWorkbook();
-    const bottomBar = new SearWebBottomBar(createPlatform());
+    const bottomBar = new WebBottomBar(createPlatform());
     const target = document.createElement('div');
     document.body.appendChild(target);
     bottomBar.mount(target, { workbook: { editor: workbook, createSheetState: () => ({} as SheetDocumentState) } });
@@ -354,7 +354,7 @@ describe('SearWebBottomBar', () => {
 
   it('BUG-264 moves a new sheet by drag and by the tab menu', () => {
     const workbook = createWorkbook();
-    const bottomBar = new SearWebBottomBar(createPlatform());
+    const bottomBar = new WebBottomBar(createPlatform());
     const target = document.createElement('div');
     document.body.appendChild(target);
     bottomBar.mount(target, { workbook: { editor: workbook, createSheetState: () => ({} as SheetDocumentState) } });
@@ -402,7 +402,7 @@ describe('SearWebBottomBar', () => {
 
   it('replaces existing toasts and tolerates detached toast cleanup', () => {
     const platform = createPlatform();
-    const bottomBar = new SearWebBottomBar(platform);
+    const bottomBar = new WebBottomBar(platform);
     const target = document.createElement('div');
     const oldToast = document.createElement('div');
     oldToast.className = 'sear-sheet-bottom-bar__toast';
@@ -425,7 +425,7 @@ describe('SearWebBottomBar', () => {
 
   it('destroys safely before and after mount', () => {
     const platform = createPlatform();
-    const bottomBar = new SearWebBottomBar(platform);
+    const bottomBar = new WebBottomBar(platform);
     const target = document.createElement('div');
     document.body.appendChild(target);
 

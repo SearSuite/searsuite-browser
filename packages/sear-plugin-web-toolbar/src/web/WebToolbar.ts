@@ -82,7 +82,7 @@ import {
 import { TOOLBAR_CSS } from './ToolbarCSS';
 import { SearToolbar } from '@searsuite/sear-assembly-plugin';
 import { createReplicaToolbar, SheetToolbarControlId } from './ReplicaToolbar';
-import { ensureSheetToolbarCommands } from './SheetToolbarCommands';
+import { ensureSheetToolbarCommands } from '../SheetToolbarCommands';
 import {
   CancelCellEditCommand,
   CommitCellEditCommand,
@@ -112,8 +112,8 @@ import {
 } from '@searsuite/sear-domain-sheet';
 import { KeyboardRouter, TextInput } from '@searsuite/sear-render-input';
 import { TextInputKind } from '@searsuite/sear-domain-commands';
-import { CellNumberFormatDialog } from './CellNumberFormatDialog';
-import { CellNumberFormatMenu } from './CellNumberFormatMenu';
+import { WebCellNumberFormatDialog } from './WebCellNumberFormatDialog';
+import { WebCellNumberFormatMenu } from './WebCellNumberFormatMenu';
 import {
   SetRangeCellBorderCommand,
   SheetBorderPreset,
@@ -153,7 +153,7 @@ import {
 } from '@searsuite/sear-plugin-filter';
 import { WebSheetFilterDialog } from './WebSheetFilterDialog';
 import { bindWebSheetFilterHeader } from './WebSheetFilterHeaderBinding';
-import { inferAdjacentDataRange } from './inferAdjacentDataRange';
+import { inferAdjacentDataRange } from '../inferAdjacentDataRange';
 import { readSheetFixedRows, SetSheetRowsFixedCommand } from '@searsuite/sear-plugin-fixed-row';
 import { readSheetFreeze, SetSheetFreezeCommand } from '@searsuite/sear-plugin-freeze';
 import { WebSheetFreezeMenu } from './WebSheetFreezeMenu';
@@ -174,7 +174,7 @@ import {
 
 /** Browser DOM toolbar implementation for the sheet editor. */
 @Injectable()
-export class SearWebToolbar extends SearToolbar {
+export class WebToolbar extends SearToolbar {
   readonly #searCore: SearCoreSheet;
   readonly #embeddedEditor: SheetEmbeddedEditor;
   readonly #clipboard: SheetClipboard;
@@ -184,7 +184,7 @@ export class SearWebToolbar extends SearToolbar {
   readonly #keyboardRouter: KeyboardRouter | undefined;
 
   /** DI token for resolving the web toolbar adapter. */
-  public static readonly symbol = Symbol.for('SearWebToolbar');
+  public static readonly symbol = Symbol.for('WebToolbar');
 
   /** Host element supplied by mount(). */
   #container: HTMLElement | null = null;
@@ -219,7 +219,7 @@ export class SearWebToolbar extends SearToolbar {
   #inlineStyleState: InlineStyleState | null = null;
   /** Command bus used by the web toolbar. */
   readonly #commandBus: SheetCommandBus | null;
-  readonly #cellNumberFormatDialog = new CellNumberFormatDialog();
+  readonly #cellNumberFormatDialog = new WebCellNumberFormatDialog();
   readonly #cellBorderMenu = new WebCellBorderMenu();
   #cellHighlightDialog: WebCellHighlightDialog | null = null;
   #dataValidationDialog: WebDataValidationDialog | null = null;
@@ -273,7 +273,7 @@ export class SearWebToolbar extends SearToolbar {
     this.#contextMenu = new WebSheetContextMenu(platform);
     this.#commandBus = this.commands ?? null;
     if (!this.commands) {
-      this.platform.warn('SearWebToolbar command-backed actions are unavailable: SheetCommandBus is missing.');
+      this.platform.warn('WebToolbar command-backed actions are unavailable: SheetCommandBus is missing.');
     }
   }
 
@@ -918,7 +918,7 @@ export class SearWebToolbar extends SearToolbar {
         this.#openCellNumberFormatDialog();
         return;
       }
-      const format = CellNumberFormatMenu.resolve(label);
+      const format = WebCellNumberFormatMenu.resolve(label);
       if (format !== void 0) this.#setCellFormat(format);
       return;
     }
@@ -1425,7 +1425,7 @@ export class SearWebToolbar extends SearToolbar {
       this.#formulaResults?.getFormulaResultFormat?.(range.anchor[0], range.anchor[1]) ??
       null;
     const value = control.querySelector<HTMLElement>('.wd3-select-normal-value');
-    if (value) value.textContent = CellNumberFormatMenu.describe(format);
+    if (value) value.textContent = WebCellNumberFormatMenu.describe(format);
   }
 
   #updateHistoryControls(status: SheetHistoryStatus): void {

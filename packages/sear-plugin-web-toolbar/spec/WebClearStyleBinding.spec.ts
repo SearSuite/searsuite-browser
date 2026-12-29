@@ -1,9 +1,9 @@
 import { LocalActionCommand, SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { GetSelection, GetSelections } from '@searsuite/sear-plugin-selection';
 import { IsCellEditingQuery, CommitCellEditCommand } from '@searsuite/sear-plugin-cell-editor';
 import { ClearRangeStylesCommand } from '@searsuite/sear-plugin-clear-style';
-import { bindWebClearStyle } from '../src/WebClearStyleBinding';
+import { bindWebClearStyle } from '../src/web/WebClearStyleBinding';
 
 it('supports button and scoped Ctrl/Cmd+Backslash, commits active editing and releases remounted listeners', () => {
   const commands = new SheetCommandBus();
@@ -28,7 +28,7 @@ it('supports button and scoped Ctrl/Cmd+Backslash, commits active editing and re
   const surface = document.createElement('div');
   const button = document.createElement('button');
   document.body.append(surface, button);
-  const dispose = bindWebClearStyle(button, surface, new BrowserPlatform(), commands, queries);
+  const dispose = bindWebClearStyle(button, surface, new WebPlatform(), commands, queries);
   button.click();
   expect(apply).toHaveBeenCalledWith({ anchor: [0, 0], focus: [1, 1] });
   expect(commit).not.toHaveBeenCalled();
@@ -46,7 +46,7 @@ it('supports button and scoped Ctrl/Cmd+Backslash, commits active editing and re
   dispose();
   button.click();
   expect(apply).toHaveBeenCalledTimes(2);
-  const again = bindWebClearStyle(button, surface, new BrowserPlatform(), commands, queries);
+  const again = bindWebClearStyle(button, surface, new WebPlatform(), commands, queries);
   button.click();
   expect(apply).toHaveBeenCalledTimes(3);
   again();
@@ -75,7 +75,7 @@ it('clears every non-contiguous selection with one command', () => {
   const surface = document.createElement('div');
   const button = document.createElement('button');
   document.body.append(surface, button);
-  const dispose = bindWebClearStyle(button, surface, new BrowserPlatform(), commands, queries);
+  const dispose = bindWebClearStyle(button, surface, new WebPlatform(), commands, queries);
   button.click();
   expect(apply).toHaveBeenCalledTimes(1);
   expect(apply).toHaveBeenCalledWith({

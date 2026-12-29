@@ -2,13 +2,11 @@
 
 Browser implementations of the platform-neutral SearSuite contracts. Keep this repository beside `searsuite` when developing locally.
 
-## Use the npm release
+## Browser examples
 
-All four Browser packages have `0.0.8` available on npm. Application users can follow the [npm Quickstart](https://searsuite.com/docs/quickstart/) without checking out the source workspaces.
+The browser examples require matching Core and Browser builds that export `WebPlatform`, `WebToolbar` and `WebBottomBar`. The npm 0.0.9 release lacks these exports. Use the source builds for browser development until the next release.
 
-The [standalone npm examples](examples/npm/README.md) provide Sheet, Workbook and Node.js Headless entries using registry packages. Copy `examples/npm` to an application directory, run `npm install`, then `npm run dev`. Open `/` for Workbook or `/sheet.html` for one Sheet. Run `npm run headless` for Node.
-
-The examples' `src/browser-host.ts` defines an application-owned `createBrowserAdapters(canvas)` helper. It reuses published adapters and keeps environment wiring out of the editor entries; it is not a new package export. The host is generated from the shared adapter factory for the pinned npm release using `node scripts/sync-npm-browser-host.mjs`. Each entry shows toolbar ownership and teardown. The [Quickstart](https://searsuite.com/docs/quickstart/#browser-adapters) embeds the same files.
+The [example host](examples/npm/src/browser-host.ts) composes `createWebEditorAdapters` and `createWebSheetRenderContexts` for Sheet and Workbook. The [Quickstart](https://searsuite.com/docs/quickstart/#browser-adapters) embeds these files. For BaseBook, pass `WebBaseBookNavigationView` as `views.navigation` when creating the editor.
 
 Maintainers can run `pnpm run check:examples:npm` here to install and verify the examples in a fresh temporary consumer, using only npm archives. This check does not build or link sibling source packages.
 
@@ -19,7 +17,7 @@ Maintainers can run `pnpm run check:examples:npm` here to install and verify the
 - `sear-plugin-web-doc-toolbar` provides Doc toolbar controls.
 - `sear-plugin-web-sheet-tabbar` provides Workbook tabs and status controls.
 
-The core repository owns state, commands, rendering contracts, and host-neutral calculations. Browser classes implement those contracts here; application hosts select and inject the adapters during editor creation.
+The core repository owns state, commands, rendering contracts, and host-neutral calculations. Concrete Web adapters live under `src/web/` and use a `Web` prefix. Application hosts select and inject the adapters during editor creation.
 
 Doc clipboard input uses the core `DocClipboardPlugin` and `DocClipboardView`. Hosts may register `createWebDocClipboardHtmlCodec()` to transfer supported text and paragraph formatting through standard HTML. The text-block HTML codec declines tables so the clipboard registry can use the supplied plain-text rows and tab-separated columns; it does not concatenate table cells. If no supported representation is available, paste preserves the current selection and content.
 
@@ -29,7 +27,8 @@ Doc text dragging uses `DocTextDragPlugin` for reversible move/copy transactions
 
 | Core package | Browser implementation in `sear-browser-adapters` | Retained in core |
 | --- | --- | --- |
-| `sear-foundation-platform` | `BrowserPlatform`, browser Fetch, file download, XML parsing and XPath | `Platform`, service, file and XML contracts and unavailable fallbacks |
+| `sear-assembly-setup` | `WebBaseBookNavigationView` | `BaseBookNavigationView` and navigation layout |
+| `sear-foundation-platform` | `WebPlatform`, browser Fetch, file download, XML parsing and XPath | `Platform`, service, file and XML contracts and unavailable fallbacks |
 | `sear-foundation-user-interaction` | `WebUserInteractionService` | Interaction service contract |
 | `sear-plugin-collab` | `WebSocketTransport` | Collaboration protocol and transport contract |
 | `sear-render-context` | Canvas, SVG and WebGL contexts, hit canvas, off-screen canvas and WebGL helpers | Render context contract and nonvisual contexts |

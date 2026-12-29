@@ -4,8 +4,8 @@ const plusIcon = `<svg width="20" height="20" fill="none" viewBox="0 0 20 20"><p
 
 const minusIcon = `<svg width="20" height="20" fill="none" viewBox="0 0 20 20"><path d="M2.75 10h14.5" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/></svg>`;
 
-import { SheetStatusBarAdapter } from './SheetStatusBarAdapter';
-import type { SheetStatusBarModel } from './SheetBottomBarModels';
+import { SheetStatusBarAdapter } from '../SheetStatusBarAdapter';
+import type { SheetStatusBarModel } from '../SheetBottomBarModels';
 
 /** Browser DOM adapter for the status and zoom segment of the bottom bar. */
 export class WebSheetStatusBar extends SheetStatusBarAdapter<HTMLElement> {

@@ -25,7 +25,7 @@ import { WebSheetAccessibleGrid } from './WebSheetAccessibleGrid';
 import { IFormulaRichResultProvider } from '@searsuite/sear-domain-formula-engine';
 import { focusWebSheetSurface } from './focusWebSheetSurface';
 
-import { formulaBarMarkup, formulaBarStyles } from './formulaBarLayout';
+import { formulaBarMarkup, formulaBarStyles } from '../formulaBarLayout';
 
 function cellLabel(row: number, column: number): string {
   return `${columnIndexToLabel(column)}${row + 1}`;
@@ -43,6 +43,7 @@ type NameBoxRange = { anchor: [number, number]; focus: [number, number] };
 
 /** Optional host capability for navigation to a named worksheet. */
 export const WebNameBoxNavigationSymbol = Symbol.for('WebNameBoxNavigation');
+/** Host lookup used to resolve sheet references entered in the name box. */
 export interface WebNameBoxNavigation {
   findSheet(name: string): { readonly shape: readonly number[]; select(range: NameBoxRange): void } | undefined;
 }

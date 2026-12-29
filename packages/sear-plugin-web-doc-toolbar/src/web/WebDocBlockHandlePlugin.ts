@@ -35,8 +35,8 @@ ${docActionPanelStyles}
 
 /** Optional Web grip for block-owned commands, with a pointer bridge to the optional sorting view. */
 @Injectable()
-export class SearWebDocBlockHandlePlugin extends DocView {
-  public static readonly symbol = Symbol.for('SearWebDocBlockHandlePlugin');
+export class WebDocBlockHandlePlugin extends DocView {
+  public static readonly symbol = Symbol.for('WebDocBlockHandlePlugin');
   #runtime!: DocViewRuntime;
   #sorting = false;
   #view: Element | undefined;
@@ -56,7 +56,7 @@ export class SearWebDocBlockHandlePlugin extends DocView {
   #frame: number | undefined;
   readonly #disposers: (() => void)[] = [];
 
-  public constructor() { super(new PluginKey('SearWebDocBlockHandle')); }
+  public constructor() { super(new PluginKey('WebDocBlockHandle')); }
 
   /** Mounts the grip and its contextual panel for this editor's DOM surface. */
   public start({ runtime }: DocViewRuntimeContext): void {

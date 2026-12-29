@@ -1,7 +1,7 @@
 import { FixedRowMatrix, SetSheetRowsFixedCommand } from '@searsuite/sear-plugin-fixed-row';
 import { SetSheetFreezeCommand } from '@searsuite/sear-plugin-freeze';
-import { WebSheetFreezeMenu } from '../src/WebSheetFreezeMenu';
-import { TOOLBAR_CSS } from '../src/ToolbarCSS';
+import { WebSheetFreezeMenu } from '../src/web/WebSheetFreezeMenu';
+import { TOOLBAR_CSS } from '../src/web/ToolbarCSS';
 
 describe('WebSheetFreezeMenu', () => {
   afterEach(() => { document.body.replaceChildren(); });

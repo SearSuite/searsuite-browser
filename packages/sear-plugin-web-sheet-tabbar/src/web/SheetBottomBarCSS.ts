@@ -1,4 +1,4 @@
-/** CSS injected by SearWebBottomBar for the browser sheet bottom bar. */
+/** CSS injected by WebBottomBar for the browser sheet bottom bar. */
 export const SHEET_BOTTOM_BAR_CSS = `
 .sear-sheet-bottom-bar {
     display: flex;

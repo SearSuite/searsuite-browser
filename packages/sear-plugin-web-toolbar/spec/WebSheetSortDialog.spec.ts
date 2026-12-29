@@ -1,7 +1,7 @@
 import { type SheetCommandBus } from '@searsuite/sear-assembly-commands';
 import { SheetSortDirection, SortSheetRangeCommand } from '@searsuite/sear-plugin-sort';
 import { WebKeyboardRouter } from '@searsuite/sear-browser-adapters';
-import { WebSheetSortDialog } from '../src/WebSheetSortDialog';
+import { WebSheetSortDialog } from '../src/web/WebSheetSortDialog';
 
 describe('WebSheetSortDialog', () => {
   afterEach(() => document.body.replaceChildren());

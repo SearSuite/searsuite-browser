@@ -1,5 +1,5 @@
 import type { PositionedRangeRule } from '@searsuite/sear-domain-matrix';
-import { parseConditionalRuleRange } from './parseConditionalRuleRange';
+import { parseConditionalRuleRange } from '../parseConditionalRuleRange';
 import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { type Platform } from '@searsuite/sear-foundation-platform';
 import { type IFormulaParser } from '@searsuite/sear-domain-formula-engine';

@@ -1,6 +1,6 @@
-import { BrowserPlatform } from '../../src';
+import { WebPlatform } from '../../src';
 
-describe('BrowserPlatform', () => {
+describe('WebPlatform', () => {
   const browserGlobals = globalThis as typeof globalThis & {
     ResizeObserver?: typeof ResizeObserver;
   };
@@ -11,7 +11,7 @@ describe('BrowserPlatform', () => {
   });
 
   it('delegates scheduling, time, microtasks, and warnings to browser globals', async () => {
-    const platform = new BrowserPlatform();
+    const platform = new WebPlatform();
     const frame = jest.spyOn(window, 'requestAnimationFrame').mockReturnValue(7);
     const cancelFrame = jest.spyOn(window, 'cancelAnimationFrame');
     const timeout = jest
@@ -63,7 +63,7 @@ describe('BrowserPlatform', () => {
     }
     browserGlobals.ResizeObserver = TestResizeObserver as unknown as typeof ResizeObserver;
     const target = document.createElement('div');
-    const cleanup = new BrowserPlatform().observeResize(target, callback);
+    const cleanup = new WebPlatform().observeResize(target, callback);
 
     notify?.([{ contentRect: { width: 320, height: 240 } } as ResizeObserverEntry]);
     notify?.([]);
@@ -76,7 +76,7 @@ describe('BrowserPlatform', () => {
   });
 
   it('falls back to window resize and rejects non-element targets', () => {
-    const platform = new BrowserPlatform();
+    const platform = new WebPlatform();
     const target = document.createElement('div');
     Object.defineProperties(target, {
       clientWidth: { value: 111 },

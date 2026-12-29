@@ -78,7 +78,7 @@ export const CELL_FILL_PALETTE_CSS = `.sear-toolbar-color-menu {
     transform: rotate(-45deg);
 }`;
 
-/** CSS injected by SearWebToolbar for the web toolbar and its popovers. */
+/** CSS injected by WebToolbar for the web toolbar and its popovers. */
 export const TOOLBAR_CSS = `
 .sear-sheet-context-menu { position: fixed; z-index: 10020; min-width: 148px; padding: 4px; background: #fff; color: #222; border: 1px solid #dcdde5; border-radius: 6px; box-shadow: 0 8px 24px #0002; font: 13px sans-serif; }
 .sear-sheet-context-menu button { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 3px; background: transparent; color: inherit; text-align: left; cursor: pointer; }

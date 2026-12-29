@@ -1,4 +1,4 @@
-import { resolveWebDocKey } from "../../src/sear-render-input/WebDocKeymap";
+import { resolveWebDocKey } from "../../src/web/sear-render-input/WebDocKeymap";
 
 const key = (key: string, modifiers: Partial<KeyboardEvent> = {}) => ({
   key,

@@ -2,7 +2,7 @@ import { IsCellEditingQuery, CommitCellEditCommand } from '@searsuite/sear-plugi
 import { LocalActionCommand } from '@searsuite/sear-assembly-commands';
 import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { SheetFormatTransferRegistry } from '@searsuite/sear-assembly-plugin';
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
 import { GetSelection } from '@searsuite/sear-plugin-selection';
 import {
@@ -10,10 +10,10 @@ import {
   FormatPainterObservation,
   SheetFormatPainterPlugin,
 } from '@searsuite/sear-plugin-format-painter';
-import { bindWebFormatPainter } from '../src/WebFormatPainterBinding';
+import { bindWebFormatPainter } from '../src/web/WebFormatPainterBinding';
 
 it('binds single use, continuous painting, Escape, drag completion and teardown', async () => {
-  const platform = new BrowserPlatform();
+  const platform = new WebPlatform();
   const formats = new SheetFormatTransferRegistry();
   const plan = jest.fn(() => []);
   formats.register({ id: 'third-party', capture: () => ({ plan }) });

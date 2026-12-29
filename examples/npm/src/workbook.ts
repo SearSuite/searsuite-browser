@@ -6,9 +6,9 @@ import { createWorkbookEditor } from '@searsuite/sear-assembly-workbook';
 import { WorkbookActiveSheetEditorObservation } from '@searsuite/sear-assembly-workbook-kernel';
 import { WorkbookFormulaPlugin } from "@searsuite/sear-assembly-workbook-kernel";
 import { createWorkbookDocumentState } from "@searsuite/sear-domain-workbook";
-import { BrowserPlatform } from "@searsuite/sear-browser-adapters";
+import { WebPlatform } from "@searsuite/sear-browser-adapters";
 import { createSheetEmbeddedSearCoreEditor } from "@searsuite/sear-assembly-sheet-doc";
-import { SearWebBottomBar } from "@searsuite/sear-plugin-web-sheet-tabbar";
+import { WebBottomBar } from "@searsuite/sear-plugin-web-sheet-tabbar";
 import { createBrowserAdapters } from "./browser-host";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#canvas")!;
@@ -58,7 +58,7 @@ const unsubscribe = workbook.observations.subscribe(
   mountSheetChrome
 );
 
-const bottomBar = new SearWebBottomBar(new BrowserPlatform());
+const bottomBar = new WebBottomBar(new WebPlatform());
 bottomBar.mount(bottomBarElement, {
   workbook: {
     editor: workbook,

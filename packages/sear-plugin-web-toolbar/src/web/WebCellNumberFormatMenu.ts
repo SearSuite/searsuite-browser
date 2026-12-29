@@ -1,5 +1,5 @@
 import { CellFormats, type CellFormat } from '@searsuite/sear-domain-cell-types';
-import { classifyExcelCode } from './classifyExcelCode';
+import { classifyExcelCode } from '../classifyExcelCode';
 
 const FORMATS_BY_LABEL: Readonly<Record<string, CellFormat | null>> = {
   Auto: null,
@@ -65,7 +65,7 @@ const FORMATS_BY_LABEL: Readonly<Record<string, CellFormat | null>> = {
 };
 
 /** Resolves number-format menu choices and their compact toolbar category labels. */
-export class CellNumberFormatMenu {
+export class WebCellNumberFormatMenu {
   public static resolve(label: string): CellFormat | null | undefined {
     return FORMATS_BY_LABEL[label];
   }

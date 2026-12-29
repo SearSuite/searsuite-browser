@@ -1,4 +1,4 @@
-import { WebSheetClipboard } from '../src/WebSheetClipboard';
+import { WebSheetClipboard } from '../src/web/WebSheetClipboard';
 
 describe('WebSheetClipboard', () => {
   const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');

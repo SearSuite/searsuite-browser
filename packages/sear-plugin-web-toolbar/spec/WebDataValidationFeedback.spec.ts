@@ -1,6 +1,6 @@
 import { type SearCoreSheet } from '@searsuite/sear-assembly-core';
 import { SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { SheetFreezeFieldKey } from '@searsuite/sear-plugin-freeze';
 import { SheetColumnSizesFieldKey, SheetRowSizesFieldKey } from '@searsuite/sear-domain-sheet';
 import {
@@ -10,8 +10,8 @@ import {
   ReadDataValidationIssueQuery,
   type DataValidationIssue,
 } from '@searsuite/sear-plugin-data-validation';
-import { WebDataValidationFeedback } from '../src/WebDataValidationFeedback';
-import { TOOLBAR_CSS } from '../src/ToolbarCSS';
+import { WebDataValidationFeedback } from '../src/web/WebDataValidationFeedback';
+import { TOOLBAR_CSS } from '../src/web/ToolbarCSS';
 
 describe('WebDataValidationFeedback', () => {
   afterEach(() => document.body.replaceChildren());
@@ -77,7 +77,7 @@ describe('WebDataValidationFeedback', () => {
       core,
       queries,
       () => ({ anchor: selected, focus: selected }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
 
     feedback.refresh();
@@ -148,7 +148,7 @@ describe('WebDataValidationFeedback', () => {
       core,
       queries,
       () => ({ anchor: [1, 1], focus: [1, 1] }),
-      new BrowserPlatform()
+      new WebPlatform()
     );
 
     feedback.refresh();

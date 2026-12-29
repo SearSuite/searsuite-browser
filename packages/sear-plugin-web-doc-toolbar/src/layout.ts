@@ -1,5 +1,5 @@
-import { docIcons } from './DocToolbarIcons';
-export { docToolbarStyles } from './DocToolbarStyles';
+import { docIcons } from './web/DocToolbarIcons';
+export { docToolbarStyles } from './web/DocToolbarStyles';
 
 type Option = readonly [value: string, label: string];
 const fonts = ['Arial', 'Calibri', 'Courier New', 'Georgia', 'Helvetica', 'Times New Roman', 'Verdana'];

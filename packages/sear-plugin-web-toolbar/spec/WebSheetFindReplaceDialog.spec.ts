@@ -7,8 +7,8 @@ import {
   SheetFindContent, SheetFindOrder, type SheetFindMatch, type SheetFindPageInput,
 } from '@searsuite/sear-plugin-find-replace';
 import { SelectRangeCommand } from '@searsuite/sear-plugin-selection';
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
-import { WebSheetFindReplaceDialog } from '../src/WebSheetFindReplaceDialog';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
+import { WebSheetFindReplaceDialog } from '../src/web/WebSheetFindReplaceDialog';
 
 const matches: SheetFindMatch[] = [
   { row: 0, column: 0, start: 0, end: 3, text: 'foo foo' },
@@ -41,7 +41,7 @@ function createDialog(results: readonly SheetFindMatch[] = matches, selection: (
   });
   const commands = { run, has, subscribe } as unknown as SheetCommandBus;
   const queries = { run: query } as unknown as SheetQueryRegistry;
-  const platform = new BrowserPlatform();
+  const platform = new WebPlatform();
   const addEventListener = jest.spyOn(platform, 'addEventListener');
   const dialog = new WebSheetFindReplaceDialog(commands, queries, selection, platform, focusGrid);
   dialog.open();

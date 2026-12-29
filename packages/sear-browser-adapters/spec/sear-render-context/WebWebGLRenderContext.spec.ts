@@ -1,7 +1,7 @@
-import { BrowserPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 
-import { WebCanvasRenderContext } from '../../src/sear-render-context/WebCanvasRenderContext';
-import { WebWebGLRenderContext } from '../../src/sear-render-context/WebWebGLRenderContext';
+import { WebCanvasRenderContext } from '../../src/web/sear-render-context/WebCanvasRenderContext';
+import { WebWebGLRenderContext } from '../../src/web/sear-render-context/WebWebGLRenderContext';
 
 function createWebGLMock(canvas: HTMLCanvasElement): WebGLRenderingContext {
   const shader = {} as WebGLShader;
@@ -97,7 +97,7 @@ function createContext(): {
     clientHeight: { configurable: true, value: 50 },
     clientWidth: { configurable: true, value: 100 },
   });
-  return { canvas, canvas2d, gl, render: new WebWebGLRenderContext(canvas, new BrowserPlatform()) };
+  return { canvas, canvas2d, gl, render: new WebWebGLRenderContext(canvas, new WebPlatform()) };
 }
 
 afterEach(() => jest.restoreAllMocks());

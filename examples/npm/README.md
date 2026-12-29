@@ -2,7 +2,9 @@
 
 Run a Sheet, a multi-Sheet Workbook and a Node.js Headless editor using registry packages. This directory is a standalone npm application with no workspace dependencies, source aliases or library patches. Node.js 22.12 or later is required.
 
-## Run
+The browser examples require matching Core and Browser builds that export `WebPlatform`, `WebToolbar` and `WebBottomBar`. The npm 0.0.9 release lacks these exports. Use the source builds for browser development until the next release.
+
+## Run after publishing the matching packages
 
 Copy this directory anywhere outside the source workspaces, or download it from the public repository:
 
@@ -59,7 +61,7 @@ These browser pages keep changes in memory; reloading resets the seed data. `Exp
 
 Registering `WebSocketTransport` only supplies a client adapter. These examples do not connect to a collaboration service. HTTP-backed formula services also require host-managed data loading; no network-backed formula provider is configured here.
 
-This example pins the tested release set, including the independent Sheet state, Sheet kernel and Workbook kernel packages. Copy the exact versions from package.json when integrating into an application; unchanged dependencies retain their existing versions.
+Before release, update the dependency pins and registry check together, then verify the examples against the published packages.
 
 ## Maintaining the examples
 

@@ -1,4 +1,4 @@
-import { WebSocketTransport } from '../../src/sear-plugin-collab/WebSocketTransport';
+import { WebSocketTransport } from '../../src/web/sear-plugin-collab/WebSocketTransport';
 
 class MockWebSocket {
   static instances: MockWebSocket[] = [];

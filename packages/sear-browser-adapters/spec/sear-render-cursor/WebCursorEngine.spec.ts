@@ -1,4 +1,4 @@
-import { WebCursorEngine } from '../../src/sear-render-cursor/WebCursorEngine';
+import { WebCursorEngine } from '../../src/web/sear-render-cursor/WebCursorEngine';
 import { CursorToken } from '@searsuite/sear-render-cursor';
 
 describe('WebCursorEngine', () => {

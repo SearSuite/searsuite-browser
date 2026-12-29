@@ -20,6 +20,7 @@
     "compile": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@searsuite/sear-assembly-setup": "workspace:*",
     "@searsuite/sear-domain-collaboration": "workspace:*",
     "@searsuite/sear-domain-commands": "workspace:*",
     "@searsuite/sear-domain-doc": "workspace:*",
@@ -35,6 +36,7 @@
     "@searsuite/sear-render-event-engine": "workspace:*",
     "@searsuite/sear-render-input": "workspace:*",
     "@searsuite/sear-render-metrics": "workspace:*",
+    "@searsuite/sear-render-node": "workspace:*",
     "@searsuite/sear-render-scroll": "workspace:*"
   },
   "exports": {

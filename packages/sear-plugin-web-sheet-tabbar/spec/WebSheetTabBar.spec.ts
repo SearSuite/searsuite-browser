@@ -1,4 +1,4 @@
-import { WebSheetTabBar } from '../src/WebSheetTabBar';
+import { WebSheetTabBar } from '../src/web/WebSheetTabBar';
 
 it('scrolls overflowing tabs horizontally and leaves other wheel gestures to the host', () => {
   const target = document.createElement('div');

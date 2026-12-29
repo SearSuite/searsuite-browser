@@ -1,13 +1,16 @@
 import type { PositionedRangeRule } from '@searsuite/sear-domain-matrix';
 import type { CellHighlightRule } from '@searsuite/sear-plugin-cell-highlight';
-import { parseConditionalRuleRange } from './parseConditionalRuleRange';
+import { parseConditionalRuleRange } from '../parseConditionalRuleRange';
 import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
 import { AddCellHighlightRuleCommand, CellHighlightKind, CellHighlightStyle, CellHighlightTextOperator, CellHighlightValueOperator, ReadCellHighlightRulesQuery, RemoveCellHighlightRuleCommand, UpdateCellHighlightRuleCommand, type CellHighlightCondition } from '@searsuite/sear-plugin-cell-highlight';
 type Selection = { anchor: [number, number]; focus: [number, number] };
+/** Selection bounds used to filter the conditional formatting rule list. */
 export type ConditionalRuleBounds = { top: number; left: number; bottom: number; right: number };
+/** One rendered rule with its position in the shared priority order. */
 export type ConditionalRuleListRow = { priority: number; node: HTMLElement };
+/** Contributes additional rule rows for the requested scope. */
 export type ConditionalRuleListExtension = (
   scope: 'selection' | 'sheet',
   bounds: ConditionalRuleBounds | null,
@@ -76,11 +79,13 @@ export class WebCellHighlightDialog {
     this.#getAdditionalRules = getAdditionalRules;
   }
 
+  /** Closes the dialog and releases its event handlers. */
   public destroy(): void {
     this.#root?.remove();
     this.#root = null;
   }
 
+  /** Opens the editor for a conditional formatting rule. */
   public openCreate(
     initialCondition: CellHighlightCondition = { kind: CellHighlightKind.Value },
     onCancel?: () => void,
@@ -272,6 +277,7 @@ export class WebCellHighlightDialog {
     firstFocusable(panel)?.focus();
   }
 
+  /** Shows rules for the selection or sheet at the requested scroll position. */
   public openManage(initialScope: 'selection' | 'sheet' = 'selection', initialScrollTop = 0): void {
     this.destroy();
     const { root, panel } = this.#createShell('View existing rules');
