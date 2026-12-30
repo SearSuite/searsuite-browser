@@ -25,6 +25,109 @@ function dispatchKey(
 }
 
 describe("WebKeyboardRouter", () => {
+  it('leaves activation of links inside an accessible grid to the browser', () => {
+    const surface = document.createElement('canvas');
+    const grid = document.createElement('div');
+    grid.id = 'keyboard-grid';
+    grid.innerHTML = '<a href="#go"><span>Go</span></a>';
+    surface.setAttribute('data-sear-grid-proxy', grid.id);
+    document.body.append(surface, grid);
+    const router = new WebKeyboardRouter(document, undefined, surface);
+    const receive = jest.fn(() => true);
+    router.subscribe(receive);
+    try {
+      router.startListener();
+      const enter = (target: Element) => dispatchKey(target, { key: 'Enter' }).defaultPrevented;
+      expect(enter(grid.querySelector('a')!)).toBe(false);
+      expect(enter(grid.querySelector('span')!)).toBe(false);
+      expect(receive).not.toHaveBeenCalled();
+      expect(enter(grid)).toBe(true);
+      expect(receive).toHaveBeenCalledTimes(1);
+    } finally {
+      router.stopListener();
+      grid.remove();
+      surface.remove();
+    }
+  });
+
+  it('routes unfocused body shortcuts only to a sole editor and releases its claim on stop', () => {
+    const first = document.createElement('canvas');
+    const second = document.createElement('canvas');
+    const native = document.createElement('textarea');
+    document.body.append(first, second, native);
+    const a = new WebKeyboardRouter(document, undefined, first);
+    const b = new WebKeyboardRouter(document, undefined, second);
+    const copyA = jest.fn(() => true);
+    const copyB = jest.fn(() => true);
+    a.subscribe(copyA);
+    b.subscribe(copyB);
+    const copy = (target: EventTarget) => dispatchKey(target, { key: 'c', ctrlKey: true }).defaultPrevented;
+    try {
+      a.startListener();
+      a.startListener();
+      expect(copy(document.body)).toBe(true);
+      expect(copyA).toHaveBeenCalledTimes(1);
+      b.startListener();
+      expect(copy(document.body)).toBe(false);
+      expect(copyA).toHaveBeenCalledTimes(1);
+      expect(copyB).not.toHaveBeenCalled();
+      a.stopListener();
+      a.stopListener();
+      native.focus();
+      expect(copy(native)).toBe(false);
+      expect(copy(document.body)).toBe(false);
+      native.blur();
+      expect(copy(document.body)).toBe(true);
+      expect(copyB).toHaveBeenCalledTimes(1);
+    } finally {
+      a.stopListener();
+      b.stopListener();
+      first.remove();
+      second.remove();
+      native.remove();
+    }
+  });
+
+  it('releases a handled key only for the original editor after focus moves, including window blur', () => {
+    const left = document.createElement('div');
+    const right = document.createElement('div');
+    const field = document.createElement('input');
+    right.append(field);
+    document.body.append(left, right);
+    const a = new WebKeyboardRouter(document, undefined, left);
+    const b = new WebKeyboardRouter(right, undefined, right);
+    const leftEvents = jest.fn((event) => event.key === ' ');
+    const rightEvents = jest.fn(() => true);
+    a.subscribe(leftEvents);
+    b.subscribe(rightEvents);
+    const space = { key: ' ', code: 'Space' };
+    try {
+      a.startListener();
+      b.startListener();
+      dispatchKey(left, space);
+      field.focus();
+      const up = new KeyboardEvent('keyup', { ...space, bubbles: true, cancelable: true });
+      field.dispatchEvent(up);
+      field.dispatchEvent(up);
+      expect(up.defaultPrevented).toBe(false);
+      expect(leftEvents).toHaveBeenCalledTimes(2);
+      expect(leftEvents).toHaveBeenLastCalledWith({ ...space, release: 'keyup' });
+      expect(dispatchKey(field, { key: 'Escape' }).defaultPrevented).toBe(false);
+      expect(rightEvents).not.toHaveBeenCalled();
+      dispatchKey(right, space);
+      window.dispatchEvent(new Event('blur'));
+      field.dispatchEvent(up);
+      expect(rightEvents).toHaveBeenCalledTimes(2);
+      expect(rightEvents).toHaveBeenLastCalledWith({ key: '', release: 'blur' });
+      expect(leftEvents).toHaveBeenCalledTimes(2);
+    } finally {
+      a.stopListener();
+      b.stopListener();
+      left.remove();
+      right.remove();
+    }
+  });
+
   it("forwards held key releases once without consuming native keyup or unrelated blur", () => {
     const target = document.createElement('div');
     const input = document.createElement('input');
@@ -43,6 +146,9 @@ describe("WebKeyboardRouter", () => {
     expect(handle).toHaveBeenCalledTimes(1);
     expect(release).toHaveBeenCalledTimes(1);
     expect(release).toHaveBeenCalledWith({ key: ' ', code: 'Space', release: 'keyup' });
+    target.dispatchEvent(new Event('blur'));
+    expect(release).toHaveBeenCalledTimes(1);
+    dispatchKey(target, { key: ' ', code: 'Space' });
     target.dispatchEvent(new Event('blur'));
     expect(release).toHaveBeenLastCalledWith({ key: '', release: 'blur' });
     shortcuts.dispose();
@@ -683,7 +789,8 @@ it("leaves native host inputs and prevented keys alone while retaining the edito
         cancelable: true,
       })
     );
-    expect(onDelete).toHaveBeenCalledTimes(1);
+    // A matching DOM id alone cannot claim the editor's hidden input.
+    expect(onDelete).not.toHaveBeenCalled();
   } finally {
     router.stopListener();
     target.remove();

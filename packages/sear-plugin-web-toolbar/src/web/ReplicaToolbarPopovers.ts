@@ -292,6 +292,10 @@ export function createReplicaToolbarPopovers(
   let anchorElement: HTMLElement | null = null;
   let activeKey: string | null = null;
 
+  function onAnchorKeyDown(event: KeyboardEvent): void {
+    overlay.handleEscape(event);
+  }
+
   function onDocumentPointerDown(event: PointerEvent): void {
     if (event.target instanceof Node && (layer?.contains(event.target) || anchorElement?.contains(event.target))) return;
     close();
@@ -307,6 +311,7 @@ export function createReplicaToolbarPopovers(
       layer.parentNode.removeChild(layer);
     }
     layer = null;
+    anchorElement?.removeEventListener('keydown', onAnchorKeyDown);
     anchorElement?.setAttribute('aria-expanded', 'false');
     anchorElement?.removeAttribute('aria-controls');
     anchorElement = null;
@@ -343,6 +348,7 @@ export function createReplicaToolbarPopovers(
     layer = nextLayer;
     document.addEventListener('pointerdown', onDocumentPointerDown, true);
     overlay.open(remove, () => restoreFocus(anchor));
+    anchor.addEventListener('keydown', onAnchorKeyDown);
     anchor.setAttribute('aria-haspopup', definition.kind === 'menu' ? 'menu' : 'dialog');
     anchor.setAttribute('aria-expanded', 'true');
     anchor.setAttribute('aria-controls', nextLayer.id);
@@ -464,7 +470,7 @@ function renderItem(
   let submenuOpenedByHover = false;
   element.addEventListener('mouseenter', function handleToolbarPopoverItemMouseEnter() {
     markActivePeer(element);
-    removeDeeperPopovers(depth);
+    removeDeeperPopovers(element, depth);
     if (item.submenu) {
       openSubmenu(key, item, element, depth, onSelect, close);
       submenuOpenedByHover = true;
@@ -475,7 +481,7 @@ function renderItem(
     if (item.disabled) return;
     if (item.submenu) {
       const submenuPath = `${key}-${item.key}`;
-      const existing = document.querySelector<HTMLElement>(`.sear-toolbar-popover[data-path="${submenuPath}"]`);
+      const existing = element.closest('.sear-toolbar-popovers')?.querySelector<HTMLElement>(`.sear-toolbar-popover[data-path="${submenuPath}"]`);
       if (existing) {
         if (submenuOpenedByHover) {
           submenuOpenedByHover = false;
@@ -513,7 +519,7 @@ function openSubmenu(
     close,
   );
   trigger.setAttribute('aria-expanded', 'true');
-  document.querySelector('.sear-toolbar-popovers')?.appendChild(popover);
+  trigger.closest('.sear-toolbar-popovers')?.appendChild(popover);
   const right = rect.right + 8;
   placePopover(popover, right + popover.offsetWidth <= window.innerWidth - 4
     ? right : rect.left - popover.offsetWidth - 8, rect.top);
@@ -585,11 +591,13 @@ function placePopover(popover: HTMLElement, left: number, top: number): void {
   popover.style.top = `${clampedTop}px`;
 }
 
-function removeDeeperPopovers(depth: number): void {
-  document.querySelectorAll<HTMLElement>('.sear-toolbar-popover').forEach((popover) => {
+function removeDeeperPopovers(element: HTMLElement, depth: number): void {
+  const layer = element.closest('.sear-toolbar-popovers');
+  if (!layer) return;
+  layer.querySelectorAll<HTMLElement>('.sear-toolbar-popover').forEach((popover) => {
     const popoverDepth = Number(popover.dataset['depth'] ?? '0');
     if (popoverDepth > depth) {
-      const trigger = document.querySelector<HTMLElement>(`[data-testid="toolbar-menu-item-${popover.dataset['path']}"]`);
+      const trigger = layer.querySelector<HTMLElement>(`[data-testid="toolbar-menu-item-${popover.dataset['path']}"]`);
       trigger?.setAttribute('aria-expanded', 'false');
       popover.remove();
     }
@@ -607,7 +615,8 @@ function handleMenuKeyDown(
 ): void {
   const current = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[role="menuitem"]') : null;
   const menu = current?.closest<HTMLElement>('[role="menu"]');
-  if (!current || !menu) return;
+  const layer = menu?.closest('.sear-toolbar-popovers');
+  if (!current || !menu || !layer) return;
   const peers = Array.from(menu.children).filter((child): child is HTMLElement =>
     child instanceof HTMLElement && child.getAttribute('role') === 'menuitem');
   const position = peers.indexOf(current);
@@ -624,7 +633,7 @@ function handleMenuKeyDown(
     event.preventDefault();
     event.stopPropagation();
     current.dispatchEvent(new MouseEvent('mouseenter'));
-    const submenu = Array.from(document.querySelectorAll<HTMLElement>('.sear-toolbar-popover'))
+    const submenu = Array.from(layer.querySelectorAll<HTMLElement>('.sear-toolbar-popover'))
       .find((popover) => popover.dataset['path'] === current.dataset['submenuPath']);
     if (submenu) focusFirstMenuItem(submenu);
     return;
@@ -634,7 +643,7 @@ function handleMenuKeyDown(
     if (Number(popover?.dataset['depth'] ?? 0) > 0) {
       event.preventDefault();
       event.stopPropagation();
-      const trigger = document.querySelector<HTMLElement>(`[data-testid="toolbar-menu-item-${popover?.dataset['path']}"]`);
+      const trigger = layer.querySelector<HTMLElement>(`[data-testid="toolbar-menu-item-${popover?.dataset['path']}"]`);
       popover?.remove();
       trigger?.setAttribute('aria-expanded', 'false');
       trigger?.focus();

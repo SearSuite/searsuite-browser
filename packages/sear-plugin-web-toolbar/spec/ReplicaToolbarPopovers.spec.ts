@@ -5,6 +5,40 @@ import { createReplicaToolbarPopovers } from '../src/web/ReplicaToolbarPopovers'
 describe('ReplicaToolbarPopovers keyboard navigation', () => {
   afterEach(() => document.body.replaceChildren());
 
+  it('keeps submenu navigation and palette Escape local to the owning toolbar', () => {
+    const open = () => {
+      const anchor = document.createElement('button');
+      const surface = document.createElement('canvas');
+      document.body.append(anchor, surface);
+      const bindings = createWebToolbarBindings(undefined, surface);
+      const controls = createReplicaToolbarPopovers(registerReplicaToolbarPopovers(bindings));
+      controls.open('numberFormat', anchor);
+      const layer = document.getElementById(anchor.getAttribute('aria-controls')!)!;
+      const press = (key: string) => document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      );
+      press('ArrowDown');
+      press('ArrowRight');
+      return { anchor, controls, layer, press };
+    };
+    const first = open();
+    const second = open();
+    const selector = '[data-testid="toolbar-popover-numberFormat-number"]';
+    expect(first.layer.querySelector(selector)).not.toBeNull();
+    expect(second.layer.querySelector(selector)).not.toBeNull();
+    second.press('ArrowLeft');
+    expect(first.layer.querySelector(selector)).not.toBeNull();
+    expect(second.layer.querySelector(selector)).toBeNull();
+    expect(second.layer.contains(document.activeElement)).toBe(true);
+    second.controls.close();
+    second.anchor.focus();
+    second.controls.open('fontColor', second.anchor);
+    expect(second.press('Escape')).toBe(false);
+    expect(second.anchor.getAttribute('aria-expanded')).toBe('false');
+    expect(first.layer.isConnected).toBe(true);
+    first.controls.close();
+  });
+
   it('BUG-106 keeps arrow navigation inside the number-format menu and opens its submenu', () => {
     const anchor = document.createElement('button');
     document.body.append(anchor);

@@ -1,3 +1,4 @@
+import type { WebToolbarDialog } from './WebToolbarBindings';
 import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { SheetCommandBus } from '@searsuite/sear-assembly-commands';
 import {
@@ -6,18 +7,24 @@ import {
 
 /** Browser adapter for header-aware, multi-key range sorting. */
 export class WebSheetSortDialog {
+  readonly #dialog: WebToolbarDialog;
   readonly #commands: SheetCommandBus;
   readonly #restoreFocus: (() => void) | undefined;
 
   #root: HTMLElement | null = null;
   readonly #headerByRange = new Map<string, boolean>();
 
-  public constructor(commands: SheetCommandBus, restoreFocus?: () => void) {
+  public constructor(dialog: WebToolbarDialog, commands: SheetCommandBus, restoreFocus?: () => void) {
+    this.#dialog = dialog;
     this.#commands = commands;
     this.#restoreFocus = restoreFocus;
   }
 
-  public destroy(): void { this.#root?.remove(); this.#root = null; }
+  public destroy(): void {
+    this.#dialog.close();
+    this.#root?.remove();
+    this.#root = null;
+  }
 
   #close(): void {
     if (!this.#root) return;
@@ -101,9 +108,7 @@ export class WebSheetSortDialog {
     root.addEventListener('click', (event) => { if (event.target === root) this.#close(); });
     document.body.append(root);
     this.#root = root;
-    root.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') { event.preventDefault(); this.#close(); }
-    });
+    this.#dialog.mount(root, () => this.#close());
     header.focus();
   }
 }

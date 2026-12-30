@@ -1,6 +1,6 @@
 import { type PresentationCommandBus } from '@searsuite/sear-assembly-commands';
 import { type Platform } from '@searsuite/sear-foundation-platform';
-import { CloseOverlayCommand, OpenOverlayCommand, type OverlayPlugin, placeOverlay } from '@searsuite/sear-render';
+import { CancelOverlayCommand, CloseOverlayCommand, OpenOverlayCommand, type OverlayPlugin, placeOverlay } from '@searsuite/sear-render';
 
 /** Native panel mounting and hit containment. The editor owns priority, cancellation and focus arbitration. */
 export class WebMenuOverlay {
@@ -83,6 +83,13 @@ export class WebMenuOverlay {
 
   readonly #navigate = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || !this.#root || this.#overlays.active !== this.#key) return;
+    if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
+      if (this.#commands.run(CancelOverlayCommand, this.#key).result) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
+    }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     const items = Array.from(this.#root.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
     const index = items.indexOf(event.target as HTMLButtonElement);

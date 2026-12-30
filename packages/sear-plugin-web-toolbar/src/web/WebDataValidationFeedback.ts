@@ -1,3 +1,4 @@
+import type { WebToolbarHint } from './WebToolbarBindings';
 import { type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { type SearCoreSheet } from '@searsuite/sear-assembly-core';
 import { type Platform } from '@searsuite/sear-foundation-platform';
@@ -10,6 +11,7 @@ type Selection = { anchor: [number, number]; focus: [number, number] };
 
 /** Displays the current cell's validation failure next to its selection. */
 export class WebDataValidationFeedback {
+  readonly #hint: WebToolbarHint;
   readonly #core: SearCoreSheet;
   readonly #queries: SheetQueryRegistry;
   readonly #getSelection: () => Selection | null;
@@ -21,11 +23,13 @@ export class WebDataValidationFeedback {
   #active = true;
 
   public constructor(
+    hint: WebToolbarHint,
     core: SearCoreSheet,
     queries: SheetQueryRegistry,
     getSelection: () => Selection | null,
     platform: Platform
   ) {
+    this.#hint = hint;
     this.#core = core;
     this.#queries = queries;
     this.#getSelection = getSelection;
@@ -76,6 +80,10 @@ export class WebDataValidationFeedback {
       root.append(icon, content);
       document.body.append(root);
       this.#root = root;
+      this.#hint.show(() => {
+        root.remove();
+        this.#root = null;
+      });
     }
     this.#root.classList.toggle('sear-validation-feedback--hint', !issue);
     this.#root.querySelector('strong')!.textContent = issue ? 'Invalid data' : 'Input message';
@@ -98,8 +106,7 @@ export class WebDataValidationFeedback {
   }
 
   #hide(): void {
-    this.#root?.remove();
-    this.#root = null;
+    this.#hint.close();
   }
 
   #position([row, column]: readonly [number, number]): { left: number; right: number; top: number } | null {

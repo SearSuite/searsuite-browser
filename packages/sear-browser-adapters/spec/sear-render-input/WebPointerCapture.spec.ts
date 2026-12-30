@@ -100,3 +100,53 @@ describe('WebPointerCapture', () => {
     expect(secondRelease).not.toHaveBeenCalled();
   });
 });
+
+describe('physical pointer ownership', () => {
+  const sample = (kind: string, pointerId: number) =>
+    Object.assign(new MouseEvent(kind, { clientX: 32, clientY: 50, cancelable: true }), { pointerId });
+
+  test('filters unrelated pointers and releases native capture exactly once on loss', () => {
+    const target = document.createElement('div');
+    const root = document.createElement('canvas');
+    root.setPointerCapture = jest.fn();
+    root.hasPointerCapture = jest.fn(() => true);
+    root.releasePointerCapture = jest.fn();
+    const capture = createCapture(target, root);
+    const onMove = jest.fn(), onRelease = jest.fn(), onCancel = jest.fn();
+    const stop = capture.listenStart((point, pointerId) => {
+      expect(point.view).toEqual({ x: 32, y: 50 });
+      capture.start({ pointerId, onMove, onRelease, onCancel });
+      return true;
+    });
+    const start = sample('pointerdown', 7);
+    root.dispatchEvent(start);
+    expect(start.defaultPrevented).toBe(true);
+    expect(root.setPointerCapture).toHaveBeenCalledWith(7);
+    target.dispatchEvent(sample('pointermove', 8));
+    target.dispatchEvent(sample('pointerup', 8));
+    target.dispatchEvent(sample('pointercancel', 8));
+    target.dispatchEvent(sample('pointermove', 7));
+    root.dispatchEvent(sample('lostpointercapture', 7));
+    target.dispatchEvent(sample('pointerup', 7));
+    stop();
+    capture.stop();
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onRelease).not.toHaveBeenCalled();
+    expect(root.releasePointerCapture).toHaveBeenCalledTimes(1);
+  });
+
+  test('failed native capture does not retain a session and a new pointer can commit', () => {
+    const target = document.createElement('div');
+    const root = document.createElement('canvas');
+    const capture = createCapture(target, root);
+    const onRelease = jest.fn();
+    root.setPointerCapture = jest.fn().mockImplementationOnce(() => { throw new Error('gone'); });
+    root.hasPointerCapture = jest.fn(() => false);
+    expect(() => capture.start({ pointerId: 1, onRelease })).toThrow('gone');
+    capture.start({ pointerId: 2, onRelease });
+    target.dispatchEvent(sample('pointerup', 1));
+    target.dispatchEvent(sample('pointerup', 2));
+    expect(onRelease).toHaveBeenCalledTimes(1);
+  });
+});

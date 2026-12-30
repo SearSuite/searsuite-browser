@@ -23,6 +23,11 @@ import {
 import { DocCommandBus } from "@searsuite/sear-assembly-commands";
 import { ObservationRegistry } from "@searsuite/sear-foundation-subscription";
 import { WebDocToolbar } from "../src";
+import { createWebToolbarBindings } from "../../sear-plugin-web-toolbar/spec/createWebToolbarPresentation";
+
+function createToolbar(editor: Pick<DocEditor, "commands" | "observations">, options?: { tableBlockActions?: boolean }) {
+  return new WebDocToolbar(editor, createWebToolbarBindings().panel("doc.toolbar.tablePicker"), options);
+}
 
 describe("WebDocToolbar", () => {
   afterEach(() => {
@@ -105,7 +110,7 @@ describe("WebDocToolbar", () => {
       },
     });
     const target = document.createElement("div");
-    const toolbar = new WebDocToolbar({ commands, observations });
+    const toolbar = createToolbar({ commands, observations });
     toolbar.mount(target);
     const undo = target.querySelector<HTMLButtonElement>(
       '[data-testid="doc-undo"]'
@@ -140,7 +145,7 @@ describe("WebDocToolbar", () => {
     ]);
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new WebDocToolbar(createEditor(commands));
+    const toolbar = createToolbar(createEditor(commands));
 
     toolbar.mount(target);
 
@@ -163,7 +168,7 @@ describe("WebDocToolbar", () => {
   it("omits command controls when the feature is not registered", () => {
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new WebDocToolbar(createEditor(createCommands([])));
+    const toolbar = createToolbar(createEditor(createCommands([])));
 
     toolbar.mount(target);
 
@@ -176,7 +181,7 @@ describe("WebDocToolbar", () => {
     const commands = createCommands([InsertDocTableCommand.id]);
     const target = document.createElement("div");
     document.body.append(target);
-    const toolbar = new WebDocToolbar(createEditor(commands), { tableBlockActions: true });
+    const toolbar = createToolbar(createEditor(commands), { tableBlockActions: true });
     toolbar.mount(target);
     const button = target.querySelector<HTMLButtonElement>('[data-testid="doc-insert-table"]')!;
     button.click();
@@ -205,7 +210,7 @@ describe("WebDocToolbar", () => {
       SetDocParagraphSpacingAfterCommand.id,
     ]);
     const target = document.createElement("div");
-    const toolbar = new WebDocToolbar(createEditor(commands));
+    const toolbar = createToolbar(createEditor(commands));
     toolbar.mount(target);
     const line = target.querySelector<HTMLSelectElement>(
       '[data-testid="doc-line-spacing"]'
@@ -229,7 +234,7 @@ describe("WebDocToolbar", () => {
       SetDocParagraphSpacingAfterCommand.id,
     ]);
     const target = document.createElement("div");
-    const toolbar = new WebDocToolbar(
+    const toolbar = createToolbar(
       createEditor(commands, {
         color: { enabled: true, active: false, value: null },
       })
@@ -264,7 +269,7 @@ describe("WebDocToolbar", () => {
     const target = document.createElement("div");
     document.body.appendChild(target);
     const binding = createObservableEditor(commands);
-    const toolbar = new WebDocToolbar(binding.editor);
+    const toolbar = createToolbar(binding.editor);
 
     toolbar.mount(target);
 
@@ -311,7 +316,7 @@ describe("WebDocToolbar", () => {
     );
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new WebDocToolbar(binding.editor);
+    const toolbar = createToolbar(binding.editor);
 
     toolbar.mount(target);
 
@@ -350,7 +355,7 @@ describe("WebDocToolbar", () => {
     const target = document.createElement("div");
     document.body.appendChild(target);
     const binding = createObservableEditor(commands);
-    const toolbar = new WebDocToolbar(binding.editor);
+    const toolbar = createToolbar(binding.editor);
 
     toolbar.mount(target);
 
@@ -404,7 +409,7 @@ describe("WebDocToolbar", () => {
     );
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new WebDocToolbar(binding.editor);
+    const toolbar = createToolbar(binding.editor);
 
     toolbar.mount(target);
 
@@ -437,7 +442,7 @@ describe("WebDocToolbar", () => {
     const commands = createCommands([ToggleDocBoldCommand.id]);
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new WebDocToolbar(createEditor(commands));
+    const toolbar = createToolbar(createEditor(commands));
 
     toolbar.mount(target);
 
@@ -467,7 +472,7 @@ describe("WebDocToolbar", () => {
     );
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new WebDocToolbar(binding.editor);
+    const toolbar = createToolbar(binding.editor);
 
     toolbar.mount(target);
     const bold = target.querySelector<HTMLButtonElement>(
@@ -508,7 +513,7 @@ describe("WebDocToolbar", () => {
     const commands = createCommands([SetDocBoldCommand.id]);
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new WebDocToolbar(createEditor(commands));
+    const toolbar = createToolbar(createEditor(commands));
 
     toolbar.mount(target);
     target
@@ -545,7 +550,7 @@ describe("WebDocToolbar", () => {
       const commands = createCommands([toggleCommand.id]);
       const target = document.createElement("div");
       document.body.appendChild(target);
-      const toolbar = new WebDocToolbar(createEditor(commands));
+      const toolbar = createToolbar(createEditor(commands));
 
       toolbar.mount(target);
       const button = target.querySelector<HTMLButtonElement>(
@@ -566,7 +571,7 @@ describe("WebDocToolbar", () => {
     const commands = createCommands([setCommand.id]);
     const target = document.createElement("div");
     document.body.appendChild(target);
-    const toolbar = new WebDocToolbar(createEditor(commands));
+    const toolbar = createToolbar(createEditor(commands));
 
     toolbar.mount(target);
     target.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)?.click();

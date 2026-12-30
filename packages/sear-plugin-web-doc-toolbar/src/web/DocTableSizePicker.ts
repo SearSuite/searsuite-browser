@@ -1,3 +1,5 @@
+import type { WebToolbarPanel } from '@searsuite/sear-plugin-web-toolbar';
+import { placeOverlay } from '@searsuite/sear-render';
 import type { InsertDocTableInput } from "@searsuite/sear-assembly-doc";
 
 const rows = 8;
@@ -6,6 +8,7 @@ const columns = 10;
 /** Mounts a size picker that previews a rectangle and submits only the chosen dimensions. */
 export function mountDocTableSizePicker(
   trigger: HTMLButtonElement,
+  overlay: WebToolbarPanel,
   insert: (size: InsertDocTableInput) => void
 ): { close(): void; destroy(): void } {
   const document = trigger.ownerDocument;
@@ -36,18 +39,22 @@ export function mountDocTableSizePicker(
     });
   }
   function close(): void {
+    overlay.close();
+  }
+  function hide(): void {
     panel.hidden = true;
     trigger.setAttribute("aria-expanded", "false");
   }
   function open(): void {
+    overlay.open(hide, () => trigger.focus({ preventScroll: true }));
     highlight(0);
     panel.hidden = false;
     trigger.setAttribute("aria-expanded", "true");
     const anchor = trigger.getBoundingClientRect();
     const box = panel.getBoundingClientRect();
-    panel.style.left = Math.max(4, Math.min(anchor.left, window.innerWidth - box.width - 4)) + "px";
-    panel.style.top = (anchor.bottom + box.height + 6 <= window.innerHeight
-      ? anchor.bottom + 4 : Math.max(4, anchor.top - box.height - 4)) + "px";
+    const point = placeOverlay(anchor, box, { width: window.innerWidth, height: window.innerHeight }, { gap: 4, inset: 4 });
+    panel.style.left = point.x + "px";
+    panel.style.top = point.y + "px";
     cells[0].focus({ preventScroll: true });
   }
   for (let row = 1; row <= rows; row++) {
@@ -72,10 +79,7 @@ export function mountDocTableSizePicker(
   };
   const keyboard = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-      trigger.focus();
+      overlay.handleEscape(event);
       return;
     }
     if (event.key === "Tab") {

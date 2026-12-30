@@ -66,6 +66,7 @@
     "@searsuite/sear-plugin-sort": "workspace:*",
     "@searsuite/sear-render": "workspace:*",
     "@searsuite/sear-render-context": "workspace:*",
+    "@searsuite/sear-render-cursor": "workspace:*",
     "@searsuite/sear-render-input": "workspace:*",
     "@searsuite/sear-sheet-editor-contract": "workspace:*"
   },

@@ -1,3 +1,4 @@
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import { type SheetCommandBus, type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { AddCellHighlightRuleCommand, CellHighlightKind, CellHighlightStyle, CellHighlightValueOperator, RemoveCellHighlightRuleCommand } from '@searsuite/sear-plugin-cell-highlight';
 import { WebCellHighlightDialog } from '../src/web/WebCellHighlightDialog';
@@ -8,6 +9,7 @@ describe('WebCellHighlightDialog', () => {
   it('submits a configured top-percent rule for the current selection', () => {
     const run = jest.fn();
     const dialog = new WebCellHighlightDialog(
+      createWebToolbarBindings().dialog('sheet.cellHighlight'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [1, 2], focus: [8, 2] }),
@@ -28,6 +30,7 @@ describe('WebCellHighlightDialog', () => {
   it('BUGS-83 keeps the rule open with an inline message when no fill is selected', () => {
     const run = jest.fn();
     const dialog = new WebCellHighlightDialog(
+      createWebToolbarBindings().dialog('sheet.cellHighlight'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [4, 0] }),
@@ -49,6 +52,7 @@ describe('WebCellHighlightDialog', () => {
   it('BUG-475 reports an invalid second comparison on the second field', () => {
     const run = jest.fn();
     const dialog = new WebCellHighlightDialog(
+      createWebToolbarBindings().dialog('sheet.cellHighlight'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [1, 1], focus: [1, 1] }),
@@ -77,6 +81,7 @@ describe('WebCellHighlightDialog', () => {
   it('BUG-596 clears a numeric validation warning as soon as the value is corrected', () => {
     const run = jest.fn();
     const dialog = new WebCellHighlightDialog(
+      createWebToolbarBindings().dialog('sheet.cellHighlight'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [19, 5], focus: [19, 5] }),
@@ -104,6 +109,7 @@ describe('WebCellHighlightDialog', () => {
   it('BUG-967 creates the same highlight rule for each disjoint selection', () => {
     const run = jest.fn();
     const dialog = new WebCellHighlightDialog(
+      createWebToolbarBindings().dialog('sheet.cellHighlight'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [22, 6], focus: [22, 6] }),
@@ -128,6 +134,7 @@ describe('WebCellHighlightDialog', () => {
   it('submits inclusive average rules and rejects invalid percentages', () => {
     const run = jest.fn();
     const dialog = new WebCellHighlightDialog(
+      createWebToolbarBindings().dialog('sheet.cellHighlight'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [2, 0] }),
@@ -163,6 +170,7 @@ describe('WebCellHighlightDialog', () => {
       },
     ];
     const dialog = new WebCellHighlightDialog(
+      createWebToolbarBindings().dialog('sheet.cellHighlight'),
       { run: jest.fn() } as unknown as SheetCommandBus,
       { run: jest.fn(() => entries) } as unknown as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [0, 0] }),
@@ -190,6 +198,7 @@ describe('WebCellHighlightDialog', () => {
       if (command === RemoveCellHighlightRuleCommand) entries = entries.filter(({ rule }) => rule.id !== input.id);
     });
     const dialog = new WebCellHighlightDialog(
+      createWebToolbarBindings().dialog('sheet.cellHighlight'),
       { run } as unknown as SheetCommandBus,
       { run: jest.fn(() => entries) } as unknown as SheetQueryRegistry,
       () => ({ anchor: [185, 2], focus: [186, 2] }),
@@ -208,6 +217,7 @@ describe('WebCellHighlightDialog', () => {
 
   it('BUG-615 returns from a canceled new rule to the prior management view', () => {
     const dialog = new WebCellHighlightDialog(
+      createWebToolbarBindings().dialog('sheet.cellHighlight'),
       { run: jest.fn() } as unknown as SheetCommandBus,
       { run: jest.fn(() => [{ row: 185, column: 2, rule: { id: 'one', priority: 0,
         endRow: 186, endColumn: 2, condition: { kind: CellHighlightKind.Value,
@@ -238,6 +248,7 @@ describe('WebCellHighlightDialog', () => {
       return [{ priority: 0, node }];
     });
     const dialog = new WebCellHighlightDialog(
+      createWebToolbarBindings().dialog('sheet.cellHighlight'),
       { run: jest.fn() } as unknown as SheetCommandBus,
       { run: jest.fn(() => []) } as unknown as SheetQueryRegistry,
       () => ({ anchor: [21, 1], focus: [21, 1] }),

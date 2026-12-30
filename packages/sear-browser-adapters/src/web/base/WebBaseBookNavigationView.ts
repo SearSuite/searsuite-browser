@@ -1,18 +1,16 @@
 import { I18nPlugin, ThemePlugin } from '@searsuite/sear-render';
 import { Inject, Injectable } from '@searsuite/sear-foundation-di';
 import { BaseBookNavigationView, type BaseBookNavigationFrame } from '@searsuite/sear-assembly-setup';
-import { FixBoxNode, LabelNode, type NodeProperties, type RenderNode } from '@searsuite/sear-render-node';
+import {
+  LabelNode, RetainedRenderLayer, type NodeProperties, type RenderLayerBuilder, type RenderNode,
+} from '@searsuite/sear-render-node';
 
 type Shape = RenderNode<NodeProperties>;
-interface VisibleNode {
-  readonly inputs: readonly unknown[];
-  readonly node: Shape;
-}
 
 /** Projects Web navigation styles into an ordered scene, retaining only the last visible slice. */
 @Injectable()
 export class WebBaseBookNavigationView extends BaseBookNavigationView {
-  #visible = new Map<string, VisibleNode>();
+  readonly #visible = new RetainedRenderLayer();
   readonly #theme: ThemePlugin;
   readonly #i18n: I18nPlugin;
   readonly #releaseTheme: () => void;
@@ -47,28 +45,15 @@ export class WebBaseBookNavigationView extends BaseBookNavigationView {
   }
 
   public render(frame: BaseBookNavigationFrame): readonly Shape[] {
+    return this.#visible.render((layer) => this.#project(frame, layer));
+  }
+
+  #project(frame: BaseBookNavigationFrame, { box, node }: RenderLayerBuilder): void {
     const { width, height, empty, rows, thumb, line, padding } = frame;
-    const next = new Map<string, VisibleNode>();
-    const nodes: Shape[] = [];
-    // Retain only mounted nodes. A re-entering row must never reuse a node disposed by the scene.
-    const retain = (key: string, inputs: readonly unknown[], create: () => Shape) => {
-      const previous = this.#visible.get(key);
-      const entry = previous && inputs.every((value, index) => value === previous.inputs[index])
-        ? previous
-        : { inputs, node: create() };
-      next.set(key, entry);
-      nodes.push(entry.node);
-    };
-    const box = (nodeKey: string, x: number, y: number, w: number, h: number, fill: string) => {
-      if (w <= 0 || h <= 0) return;
-      const rect = { x, y, width: w, height: h };
-      retain(nodeKey, [x, y, w, h, fill], () =>
-        new FixBoxNode<NodeProperties>(rect, { nodeKey, fill, strokeInside: true, skipHit: true }));
-    };
-    const label = (nodeKey: string, text: string, x: number, y: number, font: string, textColor: string) => {
+    const label = (key: string, text: string, x: number, y: number, font: string, textColor: string) => {
       const rect = { x, y, width: width - x - 15, height: line };
       if (rect.width <= 0) return;
-      retain(nodeKey, [x, y, text, font, textColor, width, line], () =>
+      node(key, [x, y, text, font, textColor, width, line], (nodeKey) =>
         new LabelNode(rect, { nodeKey, text, font, textColor, baseline: rect.height / 2 + 5 }));
     };
 
@@ -89,7 +74,5 @@ export class WebBaseBookNavigationView extends BaseBookNavigationView {
       label(key + ':name', name, table ? 16 : 32, top, table ? '600 13px sans-serif' : '13px sans-serif', ink);
     }
     if (thumb) box('base:scrollbar', width - 5, thumb.top, 3, thumb.height, this.#theme.token('base.navigation.thumb'));
-    this.#visible = next;
-    return nodes;
   }
 }

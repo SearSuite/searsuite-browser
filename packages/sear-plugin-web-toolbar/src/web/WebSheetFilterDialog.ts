@@ -1,3 +1,4 @@
+import type { WebToolbarDialog } from './WebToolbarBindings';
 import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { SearError } from '@searsuite/sear-foundation-error';
@@ -56,19 +57,22 @@ const conditionOptions: Record<string, readonly [SheetFilterOperator, string][]>
 
 /** Web-only editor for the filter plugin's public command and query surface. */
 export class WebSheetFilterDialog {
+  readonly #dialog: WebToolbarDialog;
   readonly #commands: SheetCommandBus;
   readonly #queries: SheetQueryRegistry;
   readonly #platform: Pick<Platform, 'toLowerCase'>;
 
   #root: HTMLElement | null = null;
 
-  public constructor(commands: SheetCommandBus, queries: SheetQueryRegistry, platform: Pick<Platform, 'toLowerCase'>) {
+  public constructor(dialog: WebToolbarDialog, commands: SheetCommandBus, queries: SheetQueryRegistry, platform: Pick<Platform, 'toLowerCase'>) {
+    this.#dialog = dialog;
     this.#commands = commands;
     this.#queries = queries;
     this.#platform = platform;
   }
 
   public destroy(): void {
+    this.#dialog.close();
     this.#root?.remove();
     this.#root = null;
   }
@@ -178,11 +182,9 @@ export class WebSheetFilterDialog {
     root.addEventListener('click', (event) => {
       if (event.target === root) closePanel();
     });
-    root.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') closePanel();
-    });
     document.body.append(root);
     this.#root = root;
+    this.#dialog.mount(root, closePanel);
 
     let currentMode: FilterMode =
       filter.rules.find((rule) => rule.column === Number(column.value))?.predicate.kind ?? 'values';

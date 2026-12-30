@@ -1,3 +1,5 @@
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
+import { WebTextInput } from '@searsuite/sear-browser-adapters';
 import type { SheetCommandBus } from '@searsuite/sear-assembly-commands';
 import {
   AcceptFormulaSuggestionCommand,
@@ -43,7 +45,7 @@ describe('WebFormulaAssistPopover', () => {
     const run = jest.fn();
     const target = document.createElement('div');
     document.body.appendChild(target);
-    const popover = new WebFormulaAssistPopover(observations, { run } as unknown as SheetCommandBus, target);
+    const popover = new WebFormulaAssistPopover(createWebToolbarBindings().hint('formula'), observations, { run } as unknown as SheetCommandBus, target);
     const root = document.querySelector<HTMLElement>('.sear-formula-assist');
     expect(root?.hidden).toBe(true);
 
@@ -100,7 +102,7 @@ describe('WebFormulaAssistPopover', () => {
     });
     const target = document.createElement('div');
     document.body.appendChild(target);
-    const popover = new WebFormulaAssistPopover(observations, { run: jest.fn() } as unknown as SheetCommandBus, target, 'zh');
+    const popover = new WebFormulaAssistPopover(createWebToolbarBindings().hint('formula'), observations, { run: jest.fn() } as unknown as SheetCommandBus, target, 'zh');
     publish({ suggestions: [], selectedIndex: 0, signature: null, anchor: { x: 0, y: 0 },
       diagnostic: { kind: 'error', message: '输入有误，请输入有效身份证号', start: 0, end: 3, cellAddress: 'L20' },
     });
@@ -121,12 +123,13 @@ describe('WebFormulaAssistPopover', () => {
       getSnapshot: () => state,
       subscribe: (listener) => { publish = listener; return () => undefined; },
     });
-    const input = document.createElement('input');
-    input.id = 'searTextInput';
+    const adapter = new WebTextInput();
+    adapter.startListener();
+    const input = document.activeElement as HTMLInputElement;
     const target = document.createElement('div');
     document.body.append(input, target);
     input.focus();
-    const popover = new WebFormulaAssistPopover(observations, { run: jest.fn() } as unknown as SheetCommandBus, target);
+    const popover = new WebFormulaAssistPopover(createWebToolbarBindings().hint('formula'), observations, { run: jest.fn() } as unknown as SheetCommandBus, target, 'en', adapter);
     state = { ...state, anchor: { x: 0, y: 0 }, suggestions: [
       { name: 'SUBSTITUTE', summary: 'Replace matching text.' },
       { name: 'SUBTOTAL', summary: 'Calculate a subtotal.' },
@@ -144,6 +147,7 @@ describe('WebFormulaAssistPopover', () => {
     expect(input.hasAttribute('aria-controls')).toBe(false);
     expect(input.hasAttribute('aria-activedescendant')).toBe(false);
     popover.destroy();
+    adapter.stopListener();
   });
 
   it('BUG-604 offers the complete summary on hover', () => {
@@ -158,7 +162,7 @@ describe('WebFormulaAssistPopover', () => {
     });
     const target = document.createElement('div');
     document.body.append(target);
-    const popover = new WebFormulaAssistPopover(observations, { run: jest.fn() } as unknown as SheetCommandBus, target);
+    const popover = new WebFormulaAssistPopover(createWebToolbarBindings().hint('formula'), observations, { run: jest.fn() } as unknown as SheetCommandBus, target);
     expect(document.querySelector('.sear-formula-assist__summary')?.getAttribute('title'))
       .toBe(state.suggestions[0]!.summary);
     popover.destroy();
@@ -187,7 +191,7 @@ describe('WebFormulaAssistPopover', () => {
     });
     const target = document.createElement('div');
     document.body.append(target);
-    const popover = new WebFormulaAssistPopover(observations, { run: jest.fn() } as unknown as SheetCommandBus, target);
+    const popover = new WebFormulaAssistPopover(createWebToolbarBindings().hint('formula'), observations, { run: jest.fn() } as unknown as SheetCommandBus, target);
     const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
     expect(list.getAttribute('aria-label')).toBe('公式函数');
     expect(list.querySelectorAll('.sear-formula-assist__summary')).toHaveLength(4);
@@ -219,7 +223,7 @@ describe('WebFormulaAssistPopover', () => {
     });
     const target = document.createElement('div');
     document.body.append(target);
-    const popover = new WebFormulaAssistPopover(observations, { run: jest.fn() } as unknown as SheetCommandBus, target);
+    const popover = new WebFormulaAssistPopover(createWebToolbarBindings().hint('formula'), observations, { run: jest.fn() } as unknown as SheetCommandBus, target);
     publish({
       anchor: { x: 0, y: 0 }, suggestions: [], selectedIndex: 0,
       signature: { name: 'SUM', parameterIndex: 0, descriptor: {

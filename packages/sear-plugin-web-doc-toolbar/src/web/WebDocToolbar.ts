@@ -24,7 +24,7 @@ import {
   ToggleDocUnderlineCommand,
   UndoDocCommand,
 } from "@searsuite/sear-assembly-doc";
-import { SearToolbar } from "@searsuite/sear-plugin-web-toolbar";
+import { SearToolbar, type WebToolbarPanel } from "@searsuite/sear-plugin-web-toolbar";
 import { docToolbarMarkup, docToolbarStyles } from "../layout";
 import { mountDocTableSizePicker } from "./DocTableSizePicker";
 
@@ -46,6 +46,7 @@ const toggles = [
 export class WebDocToolbar extends SearToolbar {
   public static readonly symbol = Symbol.for("WebDocToolbar");
   readonly #editor: Host;
+  readonly #picker: WebToolbarPanel;
   readonly #tableBlockActions: boolean;
   #root: HTMLElement | null = null;
   #style: HTMLStyleElement | null = null;
@@ -53,9 +54,10 @@ export class WebDocToolbar extends SearToolbar {
   readonly #observers: ((state: InlineStyleState) => void)[] = [];
 
   /** Hosts can opt into the shared table block insertion controls. */
-  public constructor(editor: Host, options: { readonly tableBlockActions?: boolean } = {}) {
+  public constructor(editor: Host, picker: WebToolbarPanel, options: { readonly tableBlockActions?: boolean } = {}) {
     super();
     this.#editor = editor;
+    this.#picker = picker;
     this.#tableBlockActions = options.tableBlockActions ?? false;
   }
 
@@ -111,7 +113,7 @@ export class WebDocToolbar extends SearToolbar {
     const insertTable = control<HTMLButtonElement>("insert-table",
       this.#tableBlockActions && commands.has(InsertDocTableCommand));
     if (insertTable) {
-      const picker = mountDocTableSizePicker(insertTable, (size) => {
+      const picker = mountDocTableSizePicker(insertTable, this.#picker, (size) => {
         commands.run(InsertDocTableCommand, size);
         if (commands.has(FocusDocCommand)) commands.run(FocusDocCommand, undefined);
       });

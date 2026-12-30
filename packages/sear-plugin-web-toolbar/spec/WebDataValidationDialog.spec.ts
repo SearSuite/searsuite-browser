@@ -1,3 +1,4 @@
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { type SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
@@ -20,6 +21,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-611 rejects incomplete custom formulas and accepts the corrected expression', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [12, 6], focus: [12, 6] }),
@@ -51,6 +53,7 @@ describe('WebDataValidationDialog', () => {
     try {
       const run = jest.fn();
       const dialog = new WebDataValidationDialog(
+        createWebToolbarBindings().dialog('sheet.dataValidation'),
         { run } as unknown as SheetCommandBus,
         {} as SheetQueryRegistry,
         () => ({ anchor: [12, 5], focus: [12, 5] }),
@@ -89,6 +92,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-608 keeps an editable option and explains why an empty custom list cannot save', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [12, 5], focus: [12, 5] }),
@@ -122,6 +126,7 @@ describe('WebDataValidationDialog', () => {
 
   it('BUG-587 identifies the current validation tab and supports keyboard switching', () => {
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run: jest.fn() } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [14, 3], focus: [14, 3] }),
@@ -146,6 +151,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-586 preserves unsaved fields when switching validation types', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [14, 3], focus: [14, 3] }),
@@ -191,6 +197,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-588 requires enabled input prompt text before saving', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [14, 3], focus: [14, 3] }),
@@ -228,6 +235,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-589 rejects a blank warning message before updating a rule', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [14, 3], focus: [14, 3] }),
@@ -270,6 +278,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-600 rejects an integer-only comparison with no integer solution', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [19, 9], focus: [19, 9] }),
@@ -313,6 +322,7 @@ describe('WebDataValidationDialog', () => {
     const queries = new SheetQueryRegistry();
     queries.register(ReadSheetCellDataQuery, () => ({ shape: [200, 26], getItem: () => null }));
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       queries,
       () => ({ anchor: [19, 11], focus: [19, 11] }),
@@ -352,6 +362,7 @@ describe('WebDataValidationDialog', () => {
     const queries = new SheetQueryRegistry();
     queries.register(ReadSheetCellDataQuery, () => ({ shape: [200, 26], getItem: () => null }));
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       queries,
       () => ({ anchor: [22, 11], focus: [22, 11] }),
@@ -395,6 +406,7 @@ describe('WebDataValidationDialog', () => {
   it('submits a numeric range with warning and input prompt', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [1, 1], focus: [3, 1] }),
@@ -439,6 +451,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-446 rejects a nonexistent comparison date and saves after correction', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [181, 18], focus: [181, 18] }),
@@ -477,6 +490,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-455 shows date formats and syncs typed or picked comparison dates', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [23, 11], focus: [23, 11] }),
@@ -516,6 +530,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-444 and BUG-445 reject invalid numeric bounds and save after correction', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [19, 11], focus: [19, 11] }),
@@ -564,6 +579,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-447 rejects a non-numeric text length and saves after correction', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [181, 16], focus: [181, 16] }),
@@ -602,6 +618,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-957 lists and applies a numeric rule to every disjoint target', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [20, 3], focus: [20, 3] }),
@@ -648,6 +665,7 @@ describe('WebDataValidationDialog', () => {
     };
     const queries = { run: jest.fn((definition) => (definition === ReadDataValidationRulesQuery ? [entry] : [])) };
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       queries as unknown as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [2, 0] }),
@@ -679,6 +697,7 @@ describe('WebDataValidationDialog', () => {
   it('submits custom dropdown options and allows option editing', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [0, 0] }),
@@ -718,6 +737,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-640 preserves surrounding spaces in custom dropdown labels after editing', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [20, 11], focus: [20, 11] }),
@@ -763,6 +783,7 @@ describe('WebDataValidationDialog', () => {
   it('BUG-558 identifies a duplicate dropdown option and saves after correction', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [19, 5], focus: [19, 5] }),
@@ -793,6 +814,7 @@ describe('WebDataValidationDialog', () => {
 
   it('BUG-568, BUG-569 and BUG-602 identify dropdown option controls after edits and reordering', () => {
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run: jest.fn() } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [0, 0] }),
@@ -826,6 +848,7 @@ describe('WebDataValidationDialog', () => {
   it('switches text comparison modes and validates a custom formula', () => {
     const run = jest.fn();
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [0, 0] }),
@@ -876,6 +899,7 @@ describe('WebDataValidationDialog', () => {
       DataValidationKind.Formula,
     ]);
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       {} as SheetQueryRegistry,
       () => ({ anchor: [20, 2], focus: [20, 2] }),
@@ -933,6 +957,7 @@ describe('WebDataValidationDialog', () => {
     ];
     const queries = { run: jest.fn(() => entries) };
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run } as unknown as SheetCommandBus,
       queries as unknown as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [1, 1] }),
@@ -967,6 +992,7 @@ describe('WebDataValidationDialog', () => {
       },
     }));
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run: jest.fn() } as unknown as SheetCommandBus,
       { run: jest.fn(() => entries) } as unknown as SheetQueryRegistry,
       () => ({ anchor: [0, 0], focus: [0, 0] }),
@@ -1023,6 +1049,7 @@ describe('WebDataValidationDialog', () => {
       },
     ];
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run: jest.fn() } as unknown as SheetCommandBus,
       { run: jest.fn(() => entries) } as unknown as SheetQueryRegistry,
       () => ({ anchor: [12, 5], focus: [12, 5] }),
@@ -1065,6 +1092,7 @@ describe('WebDataValidationDialog', () => {
       },
     ];
     const dialog = new WebDataValidationDialog(
+      createWebToolbarBindings().dialog('sheet.dataValidation'),
       { run: jest.fn() } as unknown as SheetCommandBus,
       { run: jest.fn(() => entries) } as unknown as SheetQueryRegistry,
       () => ({ anchor: [14, 9], focus: [14, 9] }),

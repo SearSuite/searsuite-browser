@@ -1,7 +1,10 @@
 import { Container, Scope } from '@searsuite/sear-foundation-di';
 import { EditorLifecycleStack, installPresentationPlugin, installPresentationPlugins } from '@searsuite/sear-assembly-plugin';
-import { FocusPlugin, ShortcutPlugin, KeyboardRouter } from '@searsuite/sear-render-input';
-import { WebKeyboardRouter } from '@searsuite/sear-browser-adapters';
+import { Scroller } from '@searsuite/sear-render-scroll';
+import { OverlayPlugin } from '@searsuite/sear-render';
+import { PresentationCommandBus } from '@searsuite/sear-assembly-commands';
+import { FocusPlugin, ShortcutPlugin, KeyboardRouter, TextInput } from '@searsuite/sear-render-input';
+import { WebKeyboardRouter, WebPlatform, WebTextInput } from '@searsuite/sear-browser-adapters';
 import type { Platform } from '@searsuite/sear-foundation-platform';
 import { createWorkbookDocumentState } from '@searsuite/sear-domain-workbook';
 import { createWorkbookEditor, type WorkbookSheetEditorFactoryInput } from '@searsuite/sear-assembly-workbook';
@@ -25,15 +28,20 @@ import {
 describe('WebBottomBar', () => {
   it('BUG-895 and BUG-1106 switch sheets only outside cell editing', () => {
     const bottomBar = new WebBottomBar(createPlatform());
-    const workbook = createWorkbook(bottomBar);
     const target = document.createElement('div');
-    const gridInput = document.createElement('input');
-    gridInput.id = 'searTextInput';
+    const surface = document.createElement('canvas');
+    const inputs: WebTextInput[] = [];
     const grid = document.createElement('div');
     grid.setAttribute('role', 'grid');
     grid.tabIndex = 0;
     const hostInput = document.createElement('input');
-    document.body.append(target, gridInput, grid, hostInput);
+    grid.id = 'owned-grid';
+    surface.setAttribute('data-sear-grid-proxy', grid.id);
+    const foreign = document.createElement('div');
+    foreign.setAttribute('role', 'grid');
+    foreign.tabIndex = 0;
+    document.body.append(foreign, target, surface, grid, hostInput);
+    const workbook = createWorkbook(bottomBar, surface, (input) => inputs.push(input));
     bottomBar.mount(target, { workbook: { editor: workbook } });
     const press = (key: string, modifiers: KeyboardEventInit) => {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers });
@@ -41,14 +49,19 @@ describe('WebBottomBar', () => {
       return event;
     };
     try {
-      gridInput.focus();
+      foreign.focus();
+      expect(press('ArrowRight', { altKey: true }).defaultPrevented).toBe(false);
+      inputs[0].refocus();
+      const firstTarget = document.activeElement;
       expect(press('ArrowRight', { altKey: true }).defaultPrevented).toBe(true);
       expect(workbook.sheets.getActiveId()).toBe('sheet-2');
       expect(target.querySelector('.sear-sheet-bottom-bar__tab--active')?.textContent).toBe('Sheet2');
       expect(document.activeElement).toBe(grid);
+      expect(inputs[1]).not.toBe(inputs[0]);
+      expect(firstTarget?.isConnected).toBe(false);
       let editing = true;
       workbook.sheets.getActiveEditor()?.queries.register(IsCellEditingQuery, () => editing);
-      gridInput.focus();
+      inputs[1].refocus();
       expect(press('ArrowLeft', { altKey: true }).defaultPrevented).toBe(false);
       expect(workbook.sheets.getActiveId()).toBe('sheet-2');
       editing = false;
@@ -92,7 +105,7 @@ describe('WebBottomBar', () => {
     } as unknown as jest.Mocked<Platform>;
   }
 
-  function createWorkbook(bar?: WebBottomBar) {
+  function createWorkbook(bar?: WebBottomBar, surface?: HTMLElement, onInput?: (input: WebTextInput) => void) {
     return createWorkbookEditor({
       presentationPlugins: bar ? [bar.createShortcutPlugin()] : [],
       adapters: {
@@ -117,11 +130,23 @@ describe('WebBottomBar', () => {
         const container = new Container();
         const lifecycle = new EditorLifecycleStack();
         lifecycle.add(() => container.reset());
+        if (surface) container.registerInstance(Scroller.ContainerSymbol, surface);
+        if (onInput) {
+          container.register(TextInput.symbol, WebTextInput, Scope.Singleton);
+          const input = container.resolve<WebTextInput>(TextInput.symbol);
+          input.startListener();
+          lifecycle.add(() => input.stopListener());
+          onInput(input);
+        }
+        const presentation = new PresentationCommandBus(new WebPlatform());
+        container.registerInstance(PresentationCommandBus.symbol, presentation);
+        lifecycle.add(() => presentation.destroy());
         container.registerInstance(WebKeyboardRouter.eventTargetSymbol, document);
         container.register(KeyboardRouter.symbol, WebKeyboardRouter, Scope.Singleton);
         installPresentationPlugin(container, FocusPlugin, undefined, lifecycle);
         installPresentationPlugin(container, ShortcutPlugin, undefined, lifecycle);
-        installPresentationPlugins(container, lifecycle, configuration);
+        installPresentationPlugin(container, OverlayPlugin, undefined, lifecycle);
+        installPresentationPlugins(container, lifecycle, configuration, []);
         return {
           commands: {
             has(definition: unknown) {
@@ -141,9 +166,9 @@ describe('WebBottomBar', () => {
 
   it('registers shortcuts once per Sheet and keeps independent tab controls and host input native', () => {
     const bar = new WebBottomBar(createPlatform());
-    const workbook = createWorkbook(bar);
     const target = document.createElement('div');
     const grid = document.createElement('div');
+    const workbook = createWorkbook(bar, grid);
     grid.setAttribute('role', 'grid');
     grid.tabIndex = 0;
     const input = document.createElement('input');
@@ -470,27 +495,52 @@ describe('WebBottomBar', () => {
     }
   });
 
-  it('replaces existing toasts and tolerates detached toast cleanup', () => {
+  it('replaces only its own toast and ignores stale timeouts', () => {
     const platform = createPlatform();
-    const bottomBar = new WebBottomBar(platform);
-    const target = document.createElement('div');
-    const oldToast = document.createElement('div');
-    oldToast.className = 'sear-sheet-bottom-bar__toast';
-    oldToast.textContent = 'old';
-    document.body.append(target, oldToast);
-
-    bottomBar.mount(target);
-    target.querySelector<HTMLElement>('.sear-sheet-bottom-bar__add')?.click();
-
-    expect(
-      Array.from(document.querySelectorAll('.sear-sheet-bottom-bar__toast')).some((node) => node.textContent === 'old')
-    ).toBe(false);
-    expect(document.querySelector('.sear-sheet-bottom-bar__toast')?.textContent).toBe('Not implemented yet');
-
-    const timeoutCallback = platform.setTimeout.mock.calls.at(-1)?.[0] as (() => void) | undefined;
-    document.querySelector('.sear-sheet-bottom-bar__toast')?.remove();
-    timeoutCallback?.();
+    const bars = [new WebBottomBar(platform), new WebBottomBar(platform)];
+    const add = bars.map((bar) => {
+      const target = document.createElement('div');
+      document.body.appendChild(target);
+      bar.mount(target);
+      return target.querySelector<HTMLElement>('.sear-sheet-bottom-bar__add')!;
+    });
+    add[0].click();
+    const stale = platform.setTimeout.mock.calls.at(-1)![0] as () => void;
+    add[1].click();
+    const second = document.querySelectorAll('.sear-sheet-bottom-bar__toast')[1];
+    add[0].click();
+    stale();
+    expect(document.querySelectorAll('.sear-sheet-bottom-bar__toast')).toHaveLength(2);
+    bars[0].destroy();
+    expect(document.querySelector('.sear-sheet-bottom-bar__toast')).toBe(second);
+    bars[1].destroy();
     expect(document.querySelector('.sear-sheet-bottom-bar__toast')).toBeNull();
+  });
+
+  it('closes only the active tab menu on Escape and leaves it open during native composition', () => {
+    const bar = new WebBottomBar(createPlatform());
+    const surface = document.createElement('canvas');
+    const workbook = createWorkbook(bar, surface);
+    const target = document.createElement('div');
+    document.body.append(target, surface);
+    try {
+      bar.mount(target, { workbook: { editor: workbook } });
+      const trigger = target.querySelector<HTMLElement>('[data-sheet-id="sheet-1"]')!;
+      trigger.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      const menu = document.querySelector<HTMLElement>('.sear-sheet-bottom-bar__context-menu')!;
+      expect(menu.contains(document.activeElement)).toBe(true);
+      const key = (isComposing: boolean) => new KeyboardEvent('keydown', { key: 'Escape', isComposing, bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(key(true));
+      expect(menu.isConnected).toBe(true);
+      const escape = key(false);
+      document.activeElement!.dispatchEvent(escape);
+      expect(escape.defaultPrevented).toBe(true);
+      expect(menu.isConnected).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      bar.destroy();
+      workbook.destroy();
+    }
   });
 
   it('destroys safely before and after mount', () => {

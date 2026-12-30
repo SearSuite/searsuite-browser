@@ -21,7 +21,7 @@
     "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
-    "@searsuite/sear-render-input": "workspace:*",
+    "@searsuite/sear-assembly-commands": "workspace:*",
     "@searsuite/sear-assembly-plugin": "workspace:*",
     "@searsuite/sear-assembly-sheet-state": "workspace:*",
     "@searsuite/sear-assembly-workbook": "workspace:*",
@@ -33,7 +33,10 @@
     "@searsuite/sear-foundation-platform": "workspace:*",
     "@searsuite/sear-plugin-cell-editor": "workspace:*",
     "@searsuite/sear-plugin-selection": "workspace:*",
-    "@searsuite/sear-render": "workspace:*"
+    "@searsuite/sear-plugin-web-toolbar": "workspace:*",
+    "@searsuite/sear-render": "workspace:*",
+    "@searsuite/sear-render-input": "workspace:*",
+    "@searsuite/sear-render-scroll": "workspace:*"
   },
   "exports": {
     ".": {

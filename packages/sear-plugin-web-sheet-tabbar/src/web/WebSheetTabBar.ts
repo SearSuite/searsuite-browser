@@ -1,3 +1,4 @@
+import type { WebToolbarPanel } from '@searsuite/sear-plugin-web-toolbar';
 const layersIcon = `<svg width="20" height="20" fill="none" viewBox="0 0 20 20"><g transform="translate(10 10) scale(1.08) translate(-10 -10)"><path d="M10 2.25 2.75 5.9 10 9.55l7.25-3.65L10 2.25Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="m3 9.4 7 3.5 7-3.5M3 13l7 3.5 7-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
 
 const plusIcon = `<svg width="20" height="20" fill="none" viewBox="0 0 20 20"><path d="M10 2.75v14.5M2.75 10h14.5" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/></svg>`;
@@ -12,14 +13,18 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
   #root: HTMLElement | null = null;
   #model: SheetTabBarModel | null = null;
   #contextMenu: HTMLElement | null = null;
-  #contextMenuDocument: Document | null = null;
+  #menu: WebToolbarPanel | undefined;
   #contextMenuAnchor: HTMLElement | null = null;
   readonly #dismissContextMenuOnPointerDown = (event: Event) => {
     if (!this.#contextMenu?.contains(event.target as Node) && !this.#contextMenuAnchor?.contains(event.target as Node))
       this.#closeContextMenu();
   };
   readonly #dismissContextMenuOnEscape = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') this.#closeContextMenu();
+    if (this.#menu) this.#menu.handleEscape(event);
+    else if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+      event.preventDefault();
+      this.#closeContextMenu();
+    }
   };
 
   readonly #actions: HTMLElement | undefined;
@@ -28,6 +33,13 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
   constructor(actions?: HTMLElement) {
     super();
     this.#actions = actions;
+  }
+
+  /** Binds the current Sheet's menu stack, releasing the previous editor's menu first. */
+  public bindMenu(menu: WebToolbarPanel | undefined): void {
+    if (this.#menu === menu) return;
+    this.#closeContextMenu();
+    this.#menu = menu;
   }
 
   public mount(target: HTMLElement, model: SheetTabBarModel): void {
@@ -206,13 +218,7 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
       });
       menu.appendChild(item);
     }
-    doc.body.appendChild(menu);
-    this.#contextMenu = menu;
-    this.#contextMenuDocument = doc;
-    this.#contextMenuAnchor = anchor;
-    anchor.setAttribute('aria-expanded', 'true');
-    doc.addEventListener('pointerdown', this.#dismissContextMenuOnPointerDown);
-    doc.addEventListener('keydown', this.#dismissContextMenuOnEscape);
+    this.#mountMenu(menu, anchor);
     menu.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
   }
 
@@ -264,20 +270,32 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
       });
       menu.appendChild(remove);
     }
-    doc.body.appendChild(menu);
-    this.#contextMenu = menu;
-    this.#contextMenuDocument = doc;
-    doc.addEventListener('pointerdown', this.#dismissContextMenuOnPointerDown);
-    doc.addEventListener('keydown', this.#dismissContextMenuOnEscape);
+    this.#mountMenu(menu, tab);
     rename.focus();
   }
 
+  #mountMenu(menu: HTMLElement, anchor: HTMLElement): void {
+    const doc = anchor.ownerDocument;
+    this.#menu?.open(() => this.#removeMenu(), () => anchor.focus({ preventScroll: true }));
+    doc.body.appendChild(menu);
+    this.#contextMenu = menu;
+    this.#contextMenuAnchor = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+    doc.addEventListener('pointerdown', this.#dismissContextMenuOnPointerDown);
+    menu.addEventListener('keydown', this.#dismissContextMenuOnEscape);
+  }
+
   #closeContextMenu(): void {
+    if (!this.#contextMenu) return;
+    if (this.#menu) this.#menu.close();
+    else this.#removeMenu();
+  }
+
+  #removeMenu(): void {
     this.#contextMenuAnchor?.setAttribute('aria-expanded', 'false');
-    this.#contextMenuDocument?.removeEventListener('pointerdown', this.#dismissContextMenuOnPointerDown);
-    this.#contextMenuDocument?.removeEventListener('keydown', this.#dismissContextMenuOnEscape);
+    this.#contextMenu?.ownerDocument.removeEventListener('pointerdown', this.#dismissContextMenuOnPointerDown);
+    this.#contextMenu?.removeEventListener('keydown', this.#dismissContextMenuOnEscape);
     this.#contextMenu?.remove();
-    this.#contextMenuDocument = null;
     this.#contextMenuAnchor = null;
     this.#contextMenu = null;
   }

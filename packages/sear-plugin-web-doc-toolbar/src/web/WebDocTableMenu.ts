@@ -1,3 +1,4 @@
+import { RenderInvalidationPlugin, type RenderInvalidation } from '@searsuite/sear-render-scroll';
 import { PluginKey } from '@searsuite/sear-assembly-plugin';
 import { Injectable } from '@searsuite/sear-foundation-di';
 import { CloseOverlayCommand, I18nPlugin, OpenOverlayCommand, OverlayPlugin } from '@searsuite/sear-render';
@@ -57,6 +58,7 @@ ${docActionPanelStyles}
 /** Optional Web host control for the actions contributed by the Doc table plugin. */
 @Injectable()
 export class WebDocTableMenu extends DocView {
+  /** DI token for the document's table action menu. */
   public static readonly symbol = Symbol.for('WebDocTableMenu');
   #editor!: DocViewRuntime;
   #presentation!: PresentationCommandBus;
@@ -67,11 +69,12 @@ export class WebDocTableMenu extends DocView {
   #style: HTMLStyleElement | undefined;
   #view: Element | undefined;
   #last: DocTableActionSelection | null = null;
-  #frame: number | undefined;
+  #frame: RenderInvalidation | undefined;
   #pointerDown = false;
   readonly #border = new WebCellBorderPanel();
   readonly #disposers: (() => void)[] = [];
 
+  /** Create the menu plugin before mounting it on a document surface. */
   public constructor() {
     super(new PluginKey('WebDocTableMenu'));
   }
@@ -110,6 +113,9 @@ export class WebDocTableMenu extends DocView {
         },
       } }),
     );
+    this.#frame = container.resolve<RenderInvalidationPlugin>(RenderInvalidationPlugin.symbol).register({
+      key: this.key.key, priority: -10, render: () => this.#update(),
+    });
     this.#view = view;
     const document = view.ownerDocument;
     const root = document.createElement("div");
@@ -162,11 +168,7 @@ export class WebDocTableMenu extends DocView {
   }
 
   #schedule = (): void => {
-    if (this.#frame !== undefined) return;
-    this.#frame = requestAnimationFrame(() => {
-      this.#frame = undefined;
-      this.#update();
-    });
+    this.#frame?.request();
   };
 
   #onPointerDown = (event: PointerEvent): void => {
@@ -192,7 +194,7 @@ export class WebDocTableMenu extends DocView {
       this.#open(true);
       return;
     }
-    if (this.#panel?.hidden === false && !(event.target instanceof HTMLSelectElement)) navigateDocActionPanel(this.#panel, event);
+    if (this.#panel?.hidden === false) navigateDocActionPanel(this.#panel, event, this.#presentation, this.key.key);
   };
 
   #update(): void {
@@ -339,7 +341,7 @@ export class WebDocTableMenu extends DocView {
   /** Disposes listeners, pending animation work and menu DOM elements. */
   public destroyView(): void {
     this.assertRuntimeWriteAllowed();
-    if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
+    this.#frame?.dispose();
     this.#frame = undefined;
     this.#disposers.splice(0).reverse().forEach((dispose) => dispose());
     this.#root?.remove();

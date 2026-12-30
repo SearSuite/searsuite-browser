@@ -1,3 +1,4 @@
+import type { WebToolbarDialog } from './WebToolbarBindings';
 import type { PositionedRangeRule } from '@searsuite/sear-domain-matrix';
 import { parseConditionalRuleRange } from '../parseConditionalRuleRange';
 import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
@@ -52,6 +53,7 @@ function defaultErrorMessage(kind: DataValidationKind): string {
 
 /** Web host editor for the feature-owned validation rules. */
 export class WebDataValidationDialog {
+  readonly #dialog: WebToolbarDialog;
   readonly #commands: SheetCommandBus;
   readonly #queries: SheetQueryRegistry;
   readonly #getSelection: () => Selection | null;
@@ -64,6 +66,7 @@ export class WebDataValidationDialog {
   #root: HTMLElement | null = null;
 
   public constructor(
+    dialog: WebToolbarDialog,
     commands: SheetCommandBus,
     queries: SheetQueryRegistry,
     getSelection: () => Selection | null,
@@ -72,6 +75,7 @@ export class WebDataValidationDialog {
     canEvaluateKind: (kind: DataValidationKind) => boolean = () => true,
     formulaParser: Pick<IFormulaParser, 'parse'> = new FormulaParser()
   ) {
+    this.#dialog = dialog;
     this.#commands = commands;
     this.#queries = queries;
     this.#getSelection = getSelection;
@@ -83,6 +87,7 @@ export class WebDataValidationDialog {
   }
 
   public destroy(): void {
+    this.#dialog.close();
     this.#controls.clear();
     this.#root?.remove();
     this.#root = null;
@@ -793,12 +798,10 @@ export class WebDataValidationDialog {
     this.#controls.listen(root, 'click', (event) => {
       if (event.target === root) this.destroy();
     });
-    this.#controls.listen(root, 'keydown', (event) => {
-      if (event.key === 'Escape') this.destroy();
-    });
     panel.append(heading, close);
     root.append(panel);
     this.#root = root;
+    this.#dialog.mount(root, () => this.destroy());
     return { root, panel };
   }
 }

@@ -188,6 +188,7 @@ export class WebCheckboxController {
     this.#overlay.open(() => this.#remove(), () => {
       if (!this.#disposed) this.#ownsFocus = focusWebSheetSurface(this.#surface);
     }, root);
+    this.#controls.listen(root, 'keydown', (event) => this.#overlay.handleEscape(event));
     document.body.append(root);
     setActionAvailability(state.count);
     this.#disposePanelCommands = this.#commands.subscribe((event) => {

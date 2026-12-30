@@ -1,4 +1,5 @@
-import { placeOverlay } from '@searsuite/sear-render';
+import type { PresentationCommandBus } from '@searsuite/sear-assembly-commands';
+import { CancelOverlayCommand, placeOverlay } from '@searsuite/sear-render';
 /** Shared panel presentation for contextual Doc menus. */
 export const docActionPanelStyles = `.sear-doc-action-panel { position: fixed; width: 190px; box-sizing: border-box; border: 1px solid #e2e7ef; border-radius: 10px; background: #fff; box-shadow: 0 8px 28px #23304426, 0 2px 6px #2330440d; padding: 5px; pointer-events: auto; }
 .sear-doc-action-title { padding: 6px 9px 5px; color: #697587; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
@@ -39,8 +40,18 @@ export function renderDocActionPanel<Action extends DocMenuAction>(
   }
 }
 
-/** Handles arrow and boundary keys using the enabled actions in display order. */
-export function navigateDocActionPanel(panel: HTMLElement, event: KeyboardEvent): void {
+/** Route unhandled Escape from a portal to its own overlay and navigate enabled actions locally. */
+export function navigateDocActionPanel(
+  panel: HTMLElement, event: KeyboardEvent, commands: PresentationCommandBus, owner: string,
+): void {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.target instanceof HTMLSelectElement) return;
+  if (event.key === 'Escape') {
+    if (commands.run(CancelOverlayCommand, owner).result) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    return;
+  }
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
   const buttons = Array.from(panel.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
   if (!buttons.length) return;

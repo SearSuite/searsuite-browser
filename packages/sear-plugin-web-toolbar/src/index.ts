@@ -5,6 +5,7 @@
  */
 
 export { WebToolbar } from './web/WebToolbar';
+export { WebToolbarBindings, type WebToolbarDialog, type WebToolbarHint, type WebToolbarPanel, type WebToolbarShortcut } from './web/WebToolbarBindings';
 export { WebCellHighlightDialog, type ConditionalRuleBounds, type ConditionalRuleListRow, type ConditionalRuleListExtension } from './web/WebCellHighlightDialog';
 export { WebFormulaBar, WebNameBoxNavigationSymbol, type WebNameBoxNavigation } from './web/WebFormulaBar';
 export { WebSheetClipboard } from './web/WebSheetClipboard';
@@ -18,3 +19,5 @@ export { WebControlEventScope } from './web/WebControlEventScope';
 
 export { createCellFillPalette } from './web/ReplicaToolbarPopovers';
 export { WebCellBorderMenu, WebCellBorderPanel } from './web/WebCellBorderMenu';
+export { WebStatusNotice } from './web/WebStatusNotice';
+export { focusWebSheetSurface } from './web/focusWebSheetSurface';

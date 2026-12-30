@@ -1,5 +1,5 @@
 import { type PresentationCommandBus } from '@searsuite/sear-assembly-commands';
-import { type I18nPlugin, type OverlayPlugin } from '@searsuite/sear-render';
+import { type ActionDescriptor, type I18nPlugin, type OverlayPlugin } from '@searsuite/sear-render';
 import { WebMenuOverlay } from './WebMenuOverlay';
 import { Platform } from '@searsuite/sear-foundation-platform';
 
@@ -37,10 +37,10 @@ const messages = {
 } as const;
 const menuKey = 'sheet.contextMenu';
 
-export interface SheetContextAction {
-  readonly label: keyof typeof messages.en;
-  readonly run: () => void;
-}
+export type SheetContextAction = (
+  | { readonly label: keyof typeof messages.en }
+  | { readonly descriptor: ActionDescriptor }
+) & { readonly run: () => void };
 
 /** Browser menu for commands at a Sheet grid or header pointer location. */
 export class WebSheetContextMenu {
@@ -62,8 +62,11 @@ export class WebSheetContextMenu {
       const button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('role', 'menuitem');
-      button.textContent = this.#i18n.text(action.label);
-      button.addEventListener('click', () => { action.run(); this.#menu.close(true); });
+      if ('descriptor' in action) {
+        button.textContent = action.descriptor.label;
+        button.disabled = !action.descriptor.enabled;
+      } else button.textContent = this.#i18n.text(action.label);
+      button.addEventListener('click', () => { this.#menu.close(true); action.run(); });
       menu.appendChild(button);
     }
     this.#menu.open(menu, { x, y });

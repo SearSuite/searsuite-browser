@@ -1,3 +1,4 @@
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import { type SheetCommandBus, type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import {
   ReadSheetFilterQuery,
@@ -56,12 +57,30 @@ describe('WebSheetFilterDialog', () => {
           : null
       ),
     } as unknown as SheetQueryRegistry;
-    const dialog = new WebSheetFilterDialog({ run, has: () => true } as unknown as SheetCommandBus, queries, {
+    const bindings = createWebToolbarBindings(undefined, document.createElement('canvas'));
+    const dialog = new WebSheetFilterDialog(bindings.dialog('sheet.filter.dialog'), { run, has: () => true } as unknown as SheetCommandBus, queries, {
       toLowerCase: (value) => value.toLowerCase(),
     });
     dialog.open(0);
     return { run, dialog, queries };
   }
+
+  it('BUG-046 closes from the focused column selector without applying changes or intercepting IME Escape', () => {
+    const { run } = open();
+    const column = document.querySelector<HTMLSelectElement>('select[aria-label="Filter column"]')!;
+    expect(document.activeElement).toBe(column);
+    const escape = (isComposing: boolean) => new KeyboardEvent('keydown', {
+      key: 'Escape', bubbles: true, cancelable: true, isComposing,
+    });
+    expect(column.dispatchEvent(escape(true))).toBe(true);
+    const consumed = escape(false);
+    consumed.preventDefault();
+    column.dispatchEvent(consumed);
+    expect(column.isConnected).toBe(true);
+    expect(column.dispatchEvent(escape(false))).toBe(false);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
 
   it('applies selected values including blank values', () => {
     const { run } = open();

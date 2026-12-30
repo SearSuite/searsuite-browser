@@ -1,3 +1,4 @@
+import type { WebToolbarDialog } from './WebToolbarBindings';
 import type { PositionedRangeRule } from '@searsuite/sear-domain-matrix';
 import type { CellHighlightRule } from '@searsuite/sear-plugin-cell-highlight';
 import { parseConditionalRuleRange } from '../parseConditionalRuleRange';
@@ -7,9 +8,23 @@ import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
 import { AddCellHighlightRuleCommand, CellHighlightKind, CellHighlightStyle, CellHighlightTextOperator, CellHighlightValueOperator, ReadCellHighlightRulesQuery, RemoveCellHighlightRuleCommand, UpdateCellHighlightRuleCommand, type CellHighlightCondition } from '@searsuite/sear-plugin-cell-highlight';
 type Selection = { anchor: [number, number]; focus: [number, number] };
 /** Selection bounds used to filter the conditional formatting rule list. */
-export type ConditionalRuleBounds = { top: number; left: number; bottom: number; right: number };
+export type ConditionalRuleBounds = {
+  /** Zero-based index of the first selected row. */
+  top: number;
+  /** Zero-based index of the first selected column. */
+  left: number;
+  /** Inclusive zero-based index of the last selected row. */
+  bottom: number;
+  /** Inclusive zero-based index of the last selected column. */
+  right: number;
+};
 /** One rendered rule with its position in the shared priority order. */
-export type ConditionalRuleListRow = { priority: number; node: HTMLElement };
+export type ConditionalRuleListRow = {
+  /** Sort position across all rule providers. Lower numbers appear first. */
+  priority: number;
+  /** Row element to append to the rule list after sorting. */
+  node: HTMLElement;
+};
 /** Contributes additional rule rows for the requested scope. */
 export type ConditionalRuleListExtension = (
   scope: 'selection' | 'sheet',
@@ -57,6 +72,7 @@ const styleLabels: Readonly<Record<CellHighlightStyle, string>> = {
 
 /** Host-only editor for plugin-owned conditional highlight rules. */
 export class WebCellHighlightDialog {
+  readonly #dialog: WebToolbarDialog;
   readonly #commands: SheetCommandBus;
   readonly #queries: SheetQueryRegistry;
   readonly #getSelection: () => Selection | null;
@@ -65,13 +81,16 @@ export class WebCellHighlightDialog {
 
   #root: HTMLElement | null = null;
 
+  /** Binds the rule editor to its overlay, Sheet commands, selection providers and additional rule rows. */
   constructor(
+    dialog: WebToolbarDialog,
     commands: SheetCommandBus,
     queries: SheetQueryRegistry,
     getSelection: () => Selection | null,
     getSelections: () => Selection[] = () => [this.#getSelection()].filter((range): range is Selection => !!range),
     getAdditionalRules: ConditionalRuleListExtension = () => []
   ) {
+    this.#dialog = dialog;
     this.#commands = commands;
     this.#queries = queries;
     this.#getSelection = getSelection;
@@ -81,6 +100,7 @@ export class WebCellHighlightDialog {
 
   /** Closes the dialog and releases its event handlers. */
   public destroy(): void {
+    this.#dialog.close();
     this.#root?.remove();
     this.#root = null;
   }
@@ -421,12 +441,10 @@ export class WebCellHighlightDialog {
     root.addEventListener('click', (event) => {
       if (event.target === root) onDismiss();
     });
-    root.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') onDismiss();
-    });
     panel.append(heading, close);
     root.appendChild(panel);
     this.#root = root;
+    this.#dialog.mount(root, onDismiss);
     return { root, panel };
   }
 

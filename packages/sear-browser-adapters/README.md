@@ -6,6 +6,8 @@ See the [complete npm Quickstart](https://searsuite.com/docs/quickstart/#browser
 
 The selected Canvas comes from the corresponding HTML page. Each editor mount creates fresh contexts, and its environment callback binds the Canvas and input event sources to the editor-local container. Individual adapter exports remain available for custom hosts. A `WebSocketTransport` registration supplies a client implementation; connecting a collaboration service is a separate host action.
 
+Doc surfaces translate browser coordinates into local positions once, then route input to the editor's `PointerPlugin`. Register feature handlers with the injected plugin. `ViewportPlugin` shares host size notifications, and `ZoomPlugin` routes gestures to the active view's zoom command. Supply browser sizes in CSS pixels and keep the raster density separate.
+
 Repository: [searsuite-browser/packages/sear-browser-adapters](https://github.com/SearSuite/searsuite-browser/tree/main/packages/sear-browser-adapters).
 
 See the [repository README](https://github.com/SearSuite/searsuite-browser#readme) for setup and contribution guidance.

@@ -16,7 +16,7 @@ import {
   StrikethroughTextStyleKey,
 } from '@searsuite/sear-assembly-doc';
 import type { Platform } from '@searsuite/sear-foundation-platform';
-import { WebPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform, WebTextInput } from '@searsuite/sear-browser-adapters';
 import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
 import { InsertCheckboxesCommand, ReadCheckboxRangeQuery } from '@searsuite/sear-plugin-checkbox';
 import { DropdownPickerRequest, ReadDropdownCellQuery } from '@searsuite/sear-plugin-dropdown';
@@ -40,7 +40,6 @@ import {
 } from '@searsuite/sear-plugin-cell-merge';
 import { UserInteractionService } from '@searsuite/sear-foundation-user-interaction';
 import {
-  InMemorySheetClipboard,
   PasteRangeCommand,
   SheetClipboardError,
   SheetClipboardErrorCode,
@@ -148,6 +147,24 @@ function enabledInlineStyleState(): InlineStyleState {
   };
 }
 
+function clipboardPresentation(clipboard: SheetClipboard, commands: SheetCommandBus) {
+  const presentation = createWebToolbarPresentation();
+  presentation[4].register({
+    key: 'sheet.test', priority: 0, handlers: {},
+    shortcuts: {
+      onCopy: () => { void clipboard.write({ plainText: '' }); },
+      onCut: () => { void clipboard.write({ plainText: '' }); },
+      onPaste: async (_, current, report) => {
+        try {
+          const payload = await clipboard.read();
+          if (current() && payload) commands.run(PasteRangeCommand, { payload });
+        } catch (error) { report?.(error); }
+      },
+    },
+  });
+  return presentation;
+}
+
 function createToolbar(
   core: SearCoreSheet,
   platform: Platform,
@@ -160,13 +177,21 @@ function createToolbar(
     destroy: () => void 0,
   }
 ): WebToolbar {
+  const presentation = createWebToolbarPresentation();
+  if (commands) {
+    for (const [name, command] of [['undo', UndoSheetCommand], ['redo', RedoSheetCommand]] as const) {
+      presentation[5].register({
+        key: 'history.' + name, label: name, priority: 0,
+        run: () => { commands.run(command, undefined); },
+      });
+    }
+  }
   return new WebToolbar(
     core,
     platform,
     embeddedEditor,
-    new InMemorySheetClipboard(),
     userInteraction,
-    ...createWebToolbarPresentation(),
+    ...presentation,
     commands,
     history,
     queries
@@ -295,7 +320,7 @@ describe('WebToolbar', () => {
     queries.register(ReadDataValidationRulesQuery, () => []);
     observations.register(DropdownPickerRequest, { subscribe: () => () => {} });
     const toolbar = new WebToolbar(
-      core, platform, new FakeSheetEmbeddedEditor(), new InMemorySheetClipboard(),
+      core, platform, new FakeSheetEmbeddedEditor(),
       { confirm: async () => true, destroy: () => {} }, ...createWebToolbarPresentation(), commands, undefined, queries, observations,
     );
     try {
@@ -419,6 +444,95 @@ describe('WebToolbar', () => {
     toolbar.destroy();
   });
 
+  it('resolves one clipboard action for toolbar and context menu before dispatching through the active scope', () => {
+    const platform = createPlatform();
+    const core = createCore();
+    const surface = document.createElement('div');
+    const host = document.createElement('div');
+    document.body.append(host, surface);
+    Object.assign(core, {
+      configEngine: { getDefaultConfig: () => ({ sheetOffsetX: 50, sheetOffsetY: 24 }) },
+      renderEngine: { renderContext: { getRoot: () => surface }, scrollManager: { getState: () => ({ x: 0, y: 0 }) } },
+      eventEngine: { getNodeAtViewPoint: () => ({ properties: { startRowIndex: 0, startColIndex: 0 } }) },
+    });
+    const commands = createCommands(core);
+    commands.register(SelectRangeCommand, () => new LocalActionCommand(SelectRangeCommand.id, () => {}));
+    commands.register(PasteRangeCommand, () => { throw new Error('The menu must use the scoped clipboard action.'); });
+    const presentation = createWebToolbarPresentation();
+    const [, overlays, , , clipboard, actions] = presentation;
+    const paste = jest.fn();
+    clipboard.register({ key: 'grid', priority: 1, handlers: {}, shortcuts: { onPaste: paste } });
+    const toolbar = new WebToolbar(
+      core, platform, new FakeSheetEmbeddedEditor(), { confirm: async () => true, destroy: () => {} },
+      ...presentation, commands, undefined, createQueries(core),
+    );
+    const key = 'sheet.clipboard.paste';
+    expect(actions.read(key)).toBeUndefined();
+    toolbar.mount(host);
+    try {
+      const button = host.querySelector<HTMLButtonElement>('[data-testid="toolbar-paste"]')!;
+      const binding = platform.addEventListener.mock.calls.find(([target, type]) => target === surface && type === 'contextmenu')!;
+      const open = () => {
+        (binding[2] as (event: Event) => void)(new MouseEvent('contextmenu', { clientX: 80, clientY: 40, cancelable: true }));
+        return document.querySelector<HTMLButtonElement>('.sear-sheet-context-menu [role="menuitem"]')!;
+      };
+      const custom = jest.fn();
+      const release = actions.register({ key, priority: 50, label: 'Host paste', run: custom });
+      button.click();
+      const item = open();
+      expect(item.textContent).toBe('Host paste');
+      item.click();
+      expect(custom).toHaveBeenCalledTimes(2);
+      expect(paste).not.toHaveBeenCalled();
+      release();
+      expect(actions.read(key)?.label).toBe('Paste');
+      open().click();
+      expect(overlays.active).toBeUndefined();
+      expect(paste).toHaveBeenCalledTimes(1);
+    } finally {
+      toolbar.dispose();
+    }
+    expect(actions.read(key)).toBeUndefined();
+  });
+
+  it('BUG-1174 returns focus to the draft on activation without reclaiming it after an asynchronous paste', async () => {
+    const core = createCore();
+    const commands = createCommands(core);
+    const queries = createQueries(core);
+    queries.register(IsCellEditingQuery, () => true);
+    const presentation = createWebToolbarPresentation();
+    let complete!: () => void;
+    const pending = new Promise<void>((resolve) => { complete = resolve; });
+    const paste = jest.fn(async () => { await pending; });
+    presentation[4].register({ key: 'draft', priority: 1, handlers: {}, shortcuts: { onPaste: paste } });
+    const input = new WebTextInput();
+    const other = new WebTextInput();
+    const toolbar = new WebToolbar(
+      core, createPlatform(), new FakeSheetEmbeddedEditor(), { confirm: async () => true, destroy: () => {} },
+      ...presentation, commands, undefined, queries, undefined, undefined, input,
+    );
+    const host = document.createElement('div');
+    document.body.append(host);
+    try {
+      toolbar.mount(host);
+      input.startListener();
+      const button = host.querySelector<HTMLButtonElement>('[data-testid="toolbar-paste"]')!;
+      button.focus();
+      button.click();
+      expect(paste).toHaveBeenCalledTimes(1);
+      expect(input.owns(document.activeElement)).toBe(true);
+      other.startListener();
+      complete();
+      await pending;
+      await Promise.resolve();
+      expect(other.owns(document.activeElement)).toBe(true);
+    } finally {
+      other.stopListener();
+      input.stopListener();
+      toolbar.dispose();
+    }
+  });
+
   it('BUG-951 rejects copy and cut of disjoint selections before invoking a clipboard command', () => {
     const platform = createPlatform();
     const core = createCore();
@@ -432,13 +546,13 @@ describe('WebToolbar', () => {
       read: jest.fn(async () => null),
       write: jest.fn(async () => void 0),
     };
+    const presentation = clipboardPresentation(clipboard, commands);
     const toolbar = new WebToolbar(
       core,
       platform,
       new FakeSheetEmbeddedEditor(),
-      clipboard,
       { confirm: async () => true, destroy: () => void 0 },
-      ...createWebToolbarPresentation(),
+      ...presentation,
       commands,
       void 0,
       queries
@@ -477,16 +591,16 @@ describe('WebToolbar', () => {
         columnLimit: 200,
       });
     });
+    const presentation = clipboardPresentation(clipboard, commands);
     const toolbar = new WebToolbar(
       core,
       platform,
       new FakeSheetEmbeddedEditor(),
-      clipboard,
       {
         confirm: async () => true,
         destroy: () => void 0,
       },
-      ...createWebToolbarPresentation(),
+      ...presentation,
       commands
     );
     const host = document.createElement('div');
@@ -521,13 +635,13 @@ describe('WebToolbar', () => {
         'Paste would write into a hidden merged cell.'
       );
     });
+    const presentation = clipboardPresentation(clipboard, commands);
     const toolbar = new WebToolbar(
       core,
       platform,
       new FakeSheetEmbeddedEditor(),
-      clipboard,
       { confirm: async () => true, destroy: () => void 0 },
-      ...createWebToolbarPresentation(),
+      ...presentation,
       commands
     );
     const host = document.createElement('div');
@@ -756,7 +870,10 @@ describe('WebToolbar', () => {
         renderContext: { getRoot: () => surface },
         scrollManager: { getState: () => ({ x: 0, y: 100 }) },
       },
-      eventEngine: { getNodeAtViewPoint: () => ({ properties: { startRowIndex: 0, startColIndex: 1 } }) },
+      eventEngine: {
+        getNodeAtViewPoint: (_x: number, _y: number, retryOnMiss = true) =>
+          retryOnMiss ? { properties: { startRowIndex: 0, startColIndex: 1 } } : null,
+      },
     });
     const commands = createCommands(core);
     const selected = jest.fn();
@@ -910,6 +1027,11 @@ describe('WebToolbar', () => {
 
     return {
       executePipeline: jest.fn(),
+      eventEngine: { getNodeAtViewPoint: () => undefined },
+      getViewExtensions: () => ({ get: () => ({
+        screenToView: (x: number, y: number) => ({ x, y }),
+        screenToWorld: (x: number, y: number) => ({ x, y }),
+      }) }),
       getDataEngine: () => ({
         getDataType: (key: unknown) => (key === SheetSelectionPlugin.pluginKey ? selection : null),
         readDataViewField: (viewKey: string, fieldKey: string) => {
@@ -1606,8 +1728,13 @@ describe('WebToolbar', () => {
     const target = document.createElement('div');
     document.body.appendChild(target);
     toolbar.mount(target);
+    const otherDialog = document.createElement('div');
+    otherDialog.className = 'sear-toolbar-duplicate-dialog';
+    document.body.append(otherDialog);
     target.querySelector<HTMLButtonElement>('[data-testid="toolbar-duplicate"]')!.click();
     document.querySelector<HTMLElement>('[data-testid="toolbar-menu-item-duplicate-Remove duplicates"]')!.click();
+    expect(otherDialog.isConnected).toBe(true);
+    otherDialog.remove();
 
     const keep = document.querySelector<HTMLSelectElement>('.sear-toolbar-duplicate-dialog [data-role="keep"]')!;
     expect(keep.getAttribute('aria-label')).toBe('Duplicate to keep');

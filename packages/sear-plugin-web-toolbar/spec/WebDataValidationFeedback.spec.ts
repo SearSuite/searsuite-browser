@@ -1,3 +1,4 @@
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import { type SearCoreSheet } from '@searsuite/sear-assembly-core';
 import { SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { WebPlatform } from '@searsuite/sear-browser-adapters';
@@ -74,6 +75,7 @@ describe('WebDataValidationFeedback', () => {
         : []
     );
     const feedback = new WebDataValidationFeedback(
+      createWebToolbarBindings().hint('validation'),
       core,
       queries,
       () => ({ anchor: selected, focus: selected }),
@@ -145,6 +147,7 @@ describe('WebDataValidationFeedback', () => {
       message: 'Invalid input.',
     }));
     const feedback = new WebDataValidationFeedback(
+      createWebToolbarBindings().hint('validation'),
       core,
       queries,
       () => ({ anchor: [1, 1], focus: [1, 1] }),

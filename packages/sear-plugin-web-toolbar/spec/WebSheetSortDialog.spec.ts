@@ -1,3 +1,4 @@
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import { type SheetCommandBus } from '@searsuite/sear-assembly-commands';
 import { SheetSortDirection, SortSheetRangeCommand } from '@searsuite/sear-plugin-sort';
 import { createWebToolbarPresentation } from './createWebToolbarPresentation';
@@ -8,7 +9,7 @@ describe('WebSheetSortDialog', () => {
 
   it('BUG-044 restores sheet input focus after cancel without focusing during teardown', () => {
     const restoreFocus = jest.fn();
-    const dialog = new WebSheetSortDialog({ run: jest.fn() } as unknown as SheetCommandBus, restoreFocus);
+    const dialog = new WebSheetSortDialog(createWebToolbarBindings().dialog('sheet.sort.dialog'), { run: jest.fn() } as unknown as SheetCommandBus, restoreFocus);
     dialog.open({ start: [39, 9], end: [39, 9] }, 9);
     document.querySelector<HTMLButtonElement>('.sear-sheet-sort-actions button')!.click();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -20,7 +21,7 @@ describe('WebSheetSortDialog', () => {
 
   it('submits ordered criteria and the header choice', () => {
     const run = jest.fn();
-    const dialog = new WebSheetSortDialog({ run } as unknown as SheetCommandBus);
+    const dialog = new WebSheetSortDialog(createWebToolbarBindings().dialog('sheet.sort.dialog'), { run } as unknown as SheetCommandBus);
     dialog.open({ start: [0, 1], end: [8, 3] }, 2);
     document.querySelector<HTMLInputElement>('[data-testid="sort-header"]')!.click();
     document.querySelector<HTMLButtonElement>('.sear-sheet-sort-add')!.click();
@@ -41,7 +42,7 @@ describe('WebSheetSortDialog', () => {
 
   it('rejects duplicate columns and keeps the dialog open after command failure', () => {
     const run = jest.fn(() => { throw new Error('Cannot sort merged cells'); });
-    const dialog = new WebSheetSortDialog({ run } as unknown as SheetCommandBus);
+    const dialog = new WebSheetSortDialog(createWebToolbarBindings().dialog('sheet.sort.dialog'), { run } as unknown as SheetCommandBus);
     dialog.open({ start: [0, 0], end: [2, 1] }, 0);
     document.querySelector<HTMLButtonElement>('.sear-sheet-sort-add')!.click();
     document.querySelectorAll<HTMLSelectElement>('[data-role="column"]')[1]!.value = '1';
@@ -56,7 +57,7 @@ describe('WebSheetSortDialog', () => {
   });
 
   it('BUG-574 and BUG-575 name criterion controls by level after adding and removing rows', () => {
-    const dialog = new WebSheetSortDialog({ run: jest.fn() } as unknown as SheetCommandBus);
+    const dialog = new WebSheetSortDialog(createWebToolbarBindings().dialog('sheet.sort.dialog'), { run: jest.fn() } as unknown as SheetCommandBus);
     dialog.open({ start: [0, 0], end: [8, 3] }, 0);
     const add = document.querySelector<HTMLButtonElement>('.sear-sheet-sort-add')!;
     add.click();
@@ -82,7 +83,7 @@ describe('WebSheetSortDialog', () => {
   });
 
   it('BUG-483 chooses unused sort columns and disables adding when none remain', () => {
-    const dialog = new WebSheetSortDialog({ run: jest.fn() } as unknown as SheetCommandBus);
+    const dialog = new WebSheetSortDialog(createWebToolbarBindings().dialog('sheet.sort.dialog'), { run: jest.fn() } as unknown as SheetCommandBus);
     dialog.open({ start: [19, 10], end: [21, 11] }, 10);
     const add = document.querySelector<HTMLButtonElement>('.sear-sheet-sort-add')!;
     add.click();
@@ -96,7 +97,7 @@ describe('WebSheetSortDialog', () => {
   });
 
   it('BUG-485 clears a duplicate-column warning when the conflict is fixed', () => {
-    const dialog = new WebSheetSortDialog({ run: jest.fn() } as unknown as SheetCommandBus);
+    const dialog = new WebSheetSortDialog(createWebToolbarBindings().dialog('sheet.sort.dialog'), { run: jest.fn() } as unknown as SheetCommandBus);
     dialog.open({ start: [19, 10], end: [21, 11] }, 10);
     document.querySelector<HTMLButtonElement>('.sear-sheet-sort-add')!.click();
     const columns = document.querySelectorAll<HTMLSelectElement>('[data-role="column"]');
@@ -115,7 +116,7 @@ describe('WebSheetSortDialog', () => {
   });
 
   it('BUG-610 numbers visible sort levels and renumbers after removal', () => {
-    const dialog = new WebSheetSortDialog({ run: jest.fn() } as unknown as SheetCommandBus);
+    const dialog = new WebSheetSortDialog(createWebToolbarBindings().dialog('sheet.sort.dialog'), { run: jest.fn() } as unknown as SheetCommandBus);
     dialog.open({ start: [19, 9], end: [21, 11] }, 9);
     const add = document.querySelector<HTMLButtonElement>('.sear-sheet-sort-add')!;
     add.click();
@@ -129,7 +130,7 @@ describe('WebSheetSortDialog', () => {
 
   it('BUG-598 uses header names for sort columns only when the first row is a header', () => {
     const run = jest.fn();
-    const dialog = new WebSheetSortDialog({ run } as unknown as SheetCommandBus);
+    const dialog = new WebSheetSortDialog(createWebToolbarBindings().dialog('sheet.sort.dialog'), { run } as unknown as SheetCommandBus);
     dialog.open({ start: [12, 1], end: [15, 2] }, 1, ['Name', 'Score']);
     const options = () => Array.from(document.querySelectorAll<HTMLOptionElement>('[data-role="column"] option'),
       (option) => option.textContent);
@@ -153,7 +154,7 @@ describe('WebSheetSortDialog', () => {
 
   it('BUG-123 remembers a successful header choice for the same sort range', () => {
     const run = jest.fn();
-    const dialog = new WebSheetSortDialog({ run } as unknown as SheetCommandBus);
+    const dialog = new WebSheetSortDialog(createWebToolbarBindings().dialog('sheet.sort.dialog'), { run } as unknown as SheetCommandBus);
     const range = { start: [19, 2] as const, end: [21, 3] as const };
     dialog.open(range, 2, ['Key', 'Num']);
     document.querySelector<HTMLInputElement>('[data-testid="sort-header"]')!.click();
@@ -176,7 +177,7 @@ describe('WebSheetSortDialog', () => {
     const [, , , shortcuts] = createWebToolbarPresentation();
     const release = shortcuts.bind('test.tab', 10, { onTab });
     try {
-      const dialog = new WebSheetSortDialog({ run: jest.fn() } as unknown as SheetCommandBus);
+      const dialog = new WebSheetSortDialog(createWebToolbarBindings().dialog('sheet.sort.dialog'), { run: jest.fn() } as unknown as SheetCommandBus);
       dialog.open({ start: [19, 10], end: [21, 11] }, 11);
       const header = document.querySelector<HTMLInputElement>('[data-testid="sort-header"]')!;
       header.click();

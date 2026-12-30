@@ -23,6 +23,12 @@ Doc clipboard input uses the core `DocClipboardPlugin` and `DocClipboardView`. H
 
 Doc text dragging uses `DocTextDragPlugin` for reversible move/copy transactions. `DocTextDragView` maps the native alternate modifier to a copy operation; ordinary text dragging requests a move. Both operations use the same command and observation contracts in visual and Headless editors.
 
+## Editor-local controls
+
+Register presentation features while constructing the editor. Each editor receives a separate instance of each shared service. `WebKeyboardRouter` checks the actual editor input, render surface and its accessible grid proxy before forwarding keys. Native text fields, selectors and buttons keep their keyboard behavior. A control forwards unhandled Escape to its own presentation only.
+
+Sheet toolbar actions, menus, filters and dialogs register with shared presentation services. The Web adapters own native events, DOM nodes and timers. See [Sheet toolbar](packages/sear-plugin-web-toolbar/README.md), [Doc toolbar](packages/sear-plugin-web-doc-toolbar/README.md) and [Workbook tabs](packages/sear-plugin-web-sheet-tabbar/README.md) for setup.
+
 ## Contract boundary
 
 | Core package | Browser implementation in `sear-browser-adapters` | Retained in core |
@@ -32,9 +38,9 @@ Doc text dragging uses `DocTextDragPlugin` for reversible move/copy transactions
 | `sear-foundation-user-interaction` | `WebUserInteractionService` | Interaction service contract |
 | `sear-plugin-collab` | `WebSocketTransport` | Collaboration protocol and transport contract |
 | `sear-render-context` | Canvas, SVG and WebGL contexts, hit canvas, off-screen canvas and WebGL helpers | Render context contract and nonvisual contexts |
-| `sear-render-cursor` | `WebCursorEngine` | Cursor engine contract |
+| `sear-render-cursor` | `WebCursorEngine` | `PointerPlugin`, `DragPlugin`, `CursorPlugin` and portable cursor tokens |
 | `sear-render-event-engine` | `WebEventRegistrar` | Event registration contract |
-| `sear-render-input` | `WebKeyboardRouter`, `WebPointerCapture`, `WebTextInput` | Input contracts and nonvisual implementations |
+| `sear-render-input` | `WebKeyboardRouter`, `WebPointerCapture`, `WebTextInput` | `FocusPlugin`, `ShortcutPlugin`, `ClipboardPlugin` and nonvisual adapters |
 | `sear-render-metrics` | `WebTextShaper` and browser text-shaping helpers | `TextShaper` contract and render-context-backed fallback |
 | `sear-render-scroll` | `WebScroller`, `WebScrollGestureAdapter` | `ScrollPlugin`, logical scrolling, axis lock and rubber-band calculation |
 

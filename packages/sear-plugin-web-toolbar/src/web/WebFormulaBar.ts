@@ -45,6 +45,7 @@ type NameBoxRange = { anchor: [number, number]; focus: [number, number] };
 export const WebNameBoxNavigationSymbol = Symbol.for('WebNameBoxNavigation');
 /** Host lookup used to resolve sheet references entered in the name box. */
 export interface WebNameBoxNavigation {
+  /** Returns the named Sheet's dimensions and range selector, or undefined if the Sheet cannot be resolved. */
   findSheet(name: string): { readonly shape: readonly number[]; select(range: NameBoxRange): void } | undefined;
 }
 
@@ -81,6 +82,7 @@ export class WebFormulaBar extends SearFormulaBar {
   readonly #richResults: IFormulaRichResultProvider | undefined;
   readonly #nameBoxNavigation: WebNameBoxNavigation | undefined;
 
+  /** DI token for the formula bar attached to a Sheet presentation. */
   public static readonly symbol = Symbol.for('WebFormulaBar');
 
   readonly #events: WebControlEventScope;
@@ -100,6 +102,7 @@ export class WebFormulaBar extends SearFormulaBar {
   #barOwnsFocus = false;
   #accessibleGrid: WebSheetAccessibleGrid | null = null;
 
+  /** Connects the formula bar to the Sheet edit session and optional rich results and cross-Sheet navigation. */
   public constructor(
     @Inject(Platform.symbol) platform: Platform,
     @Inject(SheetCommandBus.symbol) commands: SheetCommandBus,
@@ -122,6 +125,7 @@ export class WebFormulaBar extends SearFormulaBar {
     this.#events = new WebControlEventScope(platform);
   }
 
+  /** Replaces the previous mount with a name box and formula editor in the supplied HTML element. */
   public mount(target: unknown): void {
     this.destroy();
     if (!(target instanceof HTMLElement)) return;
@@ -196,7 +200,9 @@ export class WebFormulaBar extends SearFormulaBar {
     const surface = this.#core.renderEngine.renderContext.getRoot();
     if (surface instanceof Element) {
       this.#disposeSurfaceResize = this.#platform.observeResize(surface, () => this.#scheduleActiveCellVisibility());
-      this.#accessibleGrid = new WebSheetAccessibleGrid(this.#platform.createId('sear-grid'));
+      const gridId = this.#platform.createId('sear-grid');
+      input.setAttribute('data-sear-grid-proxy', gridId);
+      this.#accessibleGrid = new WebSheetAccessibleGrid(gridId);
       this.#accessibleGrid.mount(surface);
       this.#events.listen(surface, 'mouseup', () => {
         if (this.#barOwnsFocus && this.#state?.editing) input.focus({ preventScroll: true });
@@ -206,6 +212,7 @@ export class WebFormulaBar extends SearFormulaBar {
     this.#disposeObservation = this.#observations.subscribe(SheetFormulaBarObservation, (state) => this.#render(state));
   }
 
+  /** Removes the controls and accessible grid, unsubscribes from Sheet updates and cancels pending layout work. */
   public destroy(): void {
     if (this.#ensureVisibleFrame !== null) this.#platform.cancelAnimationFrame(this.#ensureVisibleFrame);
     this.#ensureVisibleFrame = null;

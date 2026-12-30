@@ -1,4 +1,4 @@
-import { WebToolbarBindings, type WebToolbarPanel, type WebToolbarShortcut } from './WebToolbarBindings';
+import { WebToolbarBindings, type WebToolbarDialog, type WebToolbarHint, type WebToolbarPanel, type WebToolbarShortcut } from './WebToolbarBindings';
 import { registerReplicaToolbarPopovers } from './ReplicaToolbarPopovers';
 import type { InlineStyleState } from '@searsuite/sear-domain-doc';
 import {
@@ -69,17 +69,15 @@ import { UserInteractionService } from '@searsuite/sear-foundation-user-interact
 import { Rect as RectRange } from '@searsuite/sear-foundation-rect';
 import { SelectRangeCommand, SheetSelectionPlugin } from '@searsuite/sear-plugin-selection';
 import { GetSelection, GetSelections } from '@searsuite/sear-plugin-selection';
-import { SheetClipboard, SheetClipboardError, SheetClipboardErrorCode } from '@searsuite/sear-plugin-clipboard';
+import { SheetClipboardError, SheetClipboardErrorCode } from '@searsuite/sear-plugin-clipboard';
 import {
   CopyRangeCommand,
   CutRangeCommand,
   PasteRangeCommand,
 } from '@searsuite/sear-plugin-clipboard';
 import {
-  RedoSheetCommand,
   SheetHistoryStatusProvider,
   type SheetHistoryStatus,
-  UndoSheetCommand,
 } from '@searsuite/sear-plugin-history';
 import { TOOLBAR_CSS } from './ToolbarCSS';
 import { SearToolbar } from '@searsuite/sear-assembly-plugin';
@@ -91,7 +89,6 @@ import {
   FormulaInputAssistObservation,
   HandleDocumentInputCommand,
   IsCellEditingQuery,
-  ReadSelectedCellEditTextQuery,
   SetCellInlineStyleCommand,
   SetRangeCellTextStyleCommand,
   StartFormulaBarEditCommand,
@@ -112,8 +109,8 @@ import {
   readSheetDataMatrix,
   readSheetRowSizes,
 } from '@searsuite/sear-domain-sheet';
-import { ShortcutPlugin, type ShortcutEvent, TextInput } from '@searsuite/sear-render-input';
-import { TextInputKind } from '@searsuite/sear-domain-commands';
+import { ClipboardPlugin, FocusPlugin, ShortcutPlugin, type ShortcutEvent, TextInput } from '@searsuite/sear-render-input';
+import { PointerPlugin } from '@searsuite/sear-render-cursor';
 import { WebCellNumberFormatDialog } from './WebCellNumberFormatDialog';
 import { WebCellNumberFormatMenu } from './WebCellNumberFormatMenu';
 import {
@@ -166,7 +163,7 @@ import { WebSheetHyperlinkDialog, type SheetHyperlinkDraft } from './WebSheetHyp
 import { parseAddress } from './WebFormulaBar';
 import { MoveSheetRangeCommand } from '@searsuite/sear-plugin-selection';
 import { SheetAdditionalSelectionMode } from '@searsuite/sear-plugin-selection';
-import { getSheetRangePositionRect, OverlayPlugin, I18nPlugin } from '@searsuite/sear-render';
+import { ActionPlugin, createSheetPointerPosition, getSheetRangePositionRect, OverlayPlugin, I18nPlugin, type SheetPointerPosition } from '@searsuite/sear-render';
 import {
   FindSheetMatchPageQuery,
   ReadSheetFindRevisionQuery,
@@ -179,12 +176,21 @@ import {
 export class WebToolbar extends SearToolbar {
   readonly #searCore: SearCoreSheet;
   readonly #embeddedEditor: SheetEmbeddedEditor;
-  readonly #clipboard: SheetClipboard;
+  readonly #sharedSheetFilter: WebToolbarDialog;
+  readonly #sharedSheetSort: WebToolbarDialog;
+  readonly #sharedCellHighlight: WebToolbarDialog;
+  readonly #sharedDataValidation: WebToolbarDialog;
+  readonly #duplicateDialog: WebToolbarPanel;
+  readonly #validationHint: WebToolbarHint;
+  readonly #formulaHint: WebToolbarHint;
+  readonly #notice: ReturnType<WebToolbarBindings['notice']>;
+  readonly #releaseActions: Array<() => void> = [];
+  readonly #actions: ActionPlugin;
   readonly #userInteraction: UserInteractionService;
   readonly #history: SheetHistoryStatusProvider | undefined;
   readonly #formulaResults: IFormulaResultProvider | undefined;
   readonly #disposeShortcuts: () => void;
-  readonly #bindings: WebToolbarBindings;
+  protected readonly bindings: WebToolbarBindings;
   readonly #dropdownBindings: ReturnType<typeof WebDropdownController.register>;
   readonly #checkboxBindings: ReturnType<typeof WebCheckboxController.register>;
   readonly #clearStyleShortcut: WebToolbarShortcut;
@@ -213,7 +219,7 @@ export class WebToolbar extends SearToolbar {
   #disposeCellFormatStatus: (() => void) | null = null;
   #disposeDataValidationWarning: (() => void) | null = null;
   #disposeDataValidationStatus: (() => void) | null = null;
-  #disposeFilterHeaderPointer: (() => void) | null = null;
+  readonly #disposeFilterHeaderPointer: () => void;
   #disposeContextMenu: (() => void) | null = null;
   #contextMenuPriorSelection: { anchor: [number, number]; focus: [number, number] } | null | undefined;
   /** Latest inline-style state published by the active embedded edit session. */
@@ -246,14 +252,16 @@ export class WebToolbar extends SearToolbar {
     @Inject(SearCoreSheet.symbol) searCore: SearCoreSheet,
     @Inject(Platform.symbol) protected readonly platform: Platform,
     @Inject(SheetEmbeddedEditor.symbol) embeddedEditor: SheetEmbeddedEditor,
-    @Inject(SheetClipboard.symbol)
-    clipboard: SheetClipboard,
     @Inject(UserInteractionService.symbol)
     userInteraction: UserInteractionService,
     @Inject(PresentationCommandBus.symbol) presentation: PresentationCommandBus,
     @Inject(OverlayPlugin.symbol) overlays: OverlayPlugin,
     @Inject(I18nPlugin.symbol) i18n: I18nPlugin,
     @Inject(ShortcutPlugin.symbol) shortcuts: ShortcutPlugin,
+    @Inject(ClipboardPlugin.symbol) clipboard: ClipboardPlugin,
+    @Inject(ActionPlugin.symbol) actions: ActionPlugin,
+    @Inject(PointerPlugin.symbol) pointer: PointerPlugin<SheetPointerPosition>,
+    @Inject(FocusPlugin.symbol) focus: FocusPlugin,
     @Inject(SheetCommandBus.symbol) protected readonly commands?: SheetCommandBus,
     @Inject(SheetHistoryStatusProvider.symbol)
     history?: SheetHistoryStatusProvider,
@@ -266,19 +274,27 @@ export class WebToolbar extends SearToolbar {
     @Inject(IFormulaResultProvider.symbol) formulaResults?: IFormulaResultProvider,
   ) {
     super();
+    this.#actions = actions;
     this.#searCore = searCore;
     this.#embeddedEditor = embeddedEditor;
-    this.#clipboard = clipboard;
     this.#userInteraction = userInteraction;
     this.#history = history;
     this.#formulaResults = formulaResults;
-    this.#bindings = new WebToolbarBindings(presentation, overlays, shortcuts);
-    this.#dropdownBindings = WebDropdownController.register(this.#bindings);
-    this.#checkboxBindings = WebCheckboxController.register(this.#bindings);
-    this.#clearStyleShortcut = registerWebClearStyle(this.#bindings);
-    this.#painterShortcut = registerWebFormatPainter(this.#bindings);
-    this.#findOverlay = WebSheetFindReplaceDialog.register(this.#bindings);
-    this.#popovers = registerReplicaToolbarPopovers(this.#bindings);
+    this.bindings = new WebToolbarBindings(presentation, overlays, shortcuts, focus);
+    this.#sharedSheetFilter = this.bindings.dialog('sheet.filter.dialog');
+    this.#sharedSheetSort = this.bindings.dialog('sheet.sort.dialog');
+    this.#sharedCellHighlight = this.bindings.dialog('sheet.cellHighlight');
+    this.#sharedDataValidation = this.bindings.dialog('sheet.dataValidation');
+    this.#duplicateDialog = this.bindings.panel('sheet.duplicates.dialog');
+    this.#validationHint = this.bindings.hint('sheet.validation.hint');
+    this.#formulaHint = this.bindings.hint('sheet.formula.hint');
+    this.#notice = this.bindings.notice('sheet.toolbar.notice', platform, 'sear-toolbar__toast');
+    this.#dropdownBindings = WebDropdownController.register(this.bindings);
+    this.#checkboxBindings = WebCheckboxController.register(this.bindings);
+    this.#clearStyleShortcut = registerWebClearStyle(this.bindings);
+    this.#painterShortcut = registerWebFormatPainter(this.bindings);
+    this.#findOverlay = WebSheetFindReplaceDialog.register(this.bindings);
+    this.#popovers = registerReplicaToolbarPopovers(this.bindings);
     this.#disposeShortcuts = shortcuts.register({
       key: 'sheet.toolbar',
       priority: 40,
@@ -289,6 +305,33 @@ export class WebToolbar extends SearToolbar {
     this.#cellBorderMenu = new WebCellBorderMenu(platform, presentation, overlays);
     this.#contextMenu = new WebSheetContextMenu(platform, presentation, overlays, i18n);
     this.#commandBus = this.commands ?? null;
+    this.#disposeFilterHeaderPointer = bindWebSheetFilterHeader(pointer, (column) => {
+      if (!this.#container || !this.#commandBus || !this.queries || this.#isCellEditing()) return false;
+      this.#sheetFilterDialog ??= new WebSheetFilterDialog(this.#sharedSheetFilter, this.#commandBus, this.queries, this.platform);
+      this.#sheetFilterDialog.open(column);
+      return true;
+    });
+    for (const action of ['copy', 'cut', 'paste'] as const) {
+      this.#releaseActions.push(actions.register({
+        key: 'sheet.clipboard.' + action, priority: 0, group: 'sheet.clipboard',
+        label: () => i18n.text('sheet.menu.' + action),
+        when: () => !!this.#container && !!this.#commandBus,
+        run: () => {
+          const editing = this.queries?.has(IsCellEditingQuery) && this.#isCellEditing();
+          if (action !== 'paste' && !editing && this.#getSelectionRanges().length > 1) {
+            this.#showToast(action === 'copy'
+              ? 'Copying noncontiguous selections is not supported.'
+              : 'Cutting noncontiguous selections is not supported.');
+            return false;
+          }
+          const handled = clipboard.invoke(action, { onError: (error) => this.#onPasteError(error) });
+          // Return the active draft's focus while the user action still owns it. Clipboard
+          // completion may arrive after another control or editor has gained focus.
+          if (handled && editing) this.sheetTextInput?.refocus();
+          return handled;
+        },
+      }));
+    }
     if (!this.commands) {
       this.platform.warn('WebToolbar command-backed actions are unavailable: SheetCommandBus is missing.');
     }
@@ -298,7 +341,9 @@ export class WebToolbar extends SearToolbar {
   public dispose(): void {
     this.destroy();
     this.#disposeShortcuts();
-    this.#bindings.dispose();
+    for (const release of this.#releaseActions.splice(0)) release();
+    this.#disposeFilterHeaderPointer();
+    this.bindings.dispose();
     this.#contextMenu.dispose();
     this.#cellBorderMenu.dispose();
     this.#freezeMenu.dispose();
@@ -370,19 +415,6 @@ export class WebToolbar extends SearToolbar {
     this.#bindCellFormatStatus();
     const sheetSurface = this.#searCore.renderEngine?.renderContext?.getRoot();
     if (sheetSurface instanceof Element) {
-      if (this.queries && this.#commandBus) {
-        this.#disposeFilterHeaderPointer = bindWebSheetFilterHeader(
-          this.platform,
-          sheetSurface,
-          this.#searCore,
-          this.queries,
-          (column) => {
-            if (this.#isCellEditing()) return;
-            this.#sheetFilterDialog ??= new WebSheetFilterDialog(this.#commandBus!, this.queries!, this.platform);
-            this.#sheetFilterDialog.open(column);
-          }
-        );
-      }
       const disposePointer = this.platform.addEventListener(
         document,
         'pointerdown',
@@ -412,6 +444,7 @@ export class WebToolbar extends SearToolbar {
     }
     if (this.queries?.has(ReadDataValidationRulesQuery) && this.#commandBus) {
       this.#dataValidationFeedback = new WebDataValidationFeedback(
+        this.#validationHint,
         this.#searCore,
         this.queries,
         () => this.#getSelectionRange(),
@@ -425,7 +458,9 @@ export class WebToolbar extends SearToolbar {
     if (this.observations?.has(FormulaInputAssistObservation) && this.#commandBus) {
       const renderTarget = this.#searCore.renderEngine.renderContext.getRoot();
       if (renderTarget instanceof Element) {
-        this.#formulaAssist = new WebFormulaAssistPopover(this.observations, this.#commandBus, renderTarget, 'zh');
+        this.#formulaAssist = new WebFormulaAssistPopover(
+          this.#formulaHint, this.observations, this.#commandBus, renderTarget, 'zh', this.sheetTextInput,
+        );
       }
     }
     if (this.observations?.has(FormulaCalculationTraceObservation)) {
@@ -443,9 +478,9 @@ export class WebToolbar extends SearToolbar {
     this.#disposeFormulaTrace = undefined;
     this.#disposeContextMenu?.();
     this.#disposeContextMenu = null;
-    this.#disposeFilterHeaderPointer?.();
-    this.#disposeFilterHeaderPointer = null;
     this.#contextMenu.close();
+    this.#notice.close();
+    this.#duplicateDialog.close();
     this.#dropdownController?.destroy();
     this.#dropdownController = null;
     this.#checkboxController?.destroy();
@@ -556,6 +591,7 @@ export class WebToolbar extends SearToolbar {
         (ruleId) => {
           if (!this.#dataValidationDialog && this.#commandBus && this.queries)
             this.#dataValidationDialog = new WebDataValidationDialog(
+              this.#sharedDataValidation,
               this.#commandBus,
               this.queries,
               () => this.#getSelectionRange(),
@@ -615,18 +651,7 @@ export class WebToolbar extends SearToolbar {
 
   /** Shows a transient toolbar toast message. */
   #showToast(message: string): void {
-    const existing = document.querySelector('.sear-toolbar__toast');
-    if (existing) existing.remove();
-
-    const toast = document.createElement('div');
-    toast.className = 'sear-toolbar__toast';
-    toast.setAttribute('role', 'status');
-    toast.textContent = message;
-    document.body.appendChild(toast);
-
-    this.platform.setTimeout(function removeToolbarToast() {
-      if (toast.parentNode) toast.parentNode.removeChild(toast);
-    }, 2000);
+    if (this.#container) this.#notice.show(this.#container.ownerDocument, message);
   }
 
   /** Keeps the complete replica layout while enabling only official commands. */
@@ -636,9 +661,9 @@ export class WebToolbar extends SearToolbar {
           ['toolbar-undo', () => this.#runHistoryAction('undo')],
           ['toolbar-redo', () => this.#runHistoryAction('redo')],
           ['MergeCellButton', () => void this.#toggleMergeCells()],
-          ['toolbar-copy', () => void this.#copy()],
-          ['toolbar-cut', () => void this.#cut()],
-          ['toolbar-paste', () => void this.#paste()],
+          ['toolbar-copy', () => this.#actions.invoke('sheet.clipboard.copy')],
+          ['toolbar-cut', () => this.#actions.invoke('sheet.clipboard.cut')],
+          ['toolbar-paste', () => this.#actions.invoke('sheet.clipboard.paste')],
         ])
       : new Map<string, (event: MouseEvent) => void>();
     if (this.#commandBus?.has(SetRangeTextWrapCommand)) {
@@ -914,6 +939,7 @@ export class WebToolbar extends SearToolbar {
       return;
     }
     this.#cellHighlightDialog ??= new WebCellHighlightDialog(
+      this.#sharedCellHighlight,
       this.#commandBus,
       this.queries,
       () => this.#getSelectionRange(),
@@ -939,6 +965,7 @@ export class WebToolbar extends SearToolbar {
   #handleDataValidationSelection(label: string): void {
     if (!this.#commandBus || !this.queries) return;
     this.#dataValidationDialog ??= new WebDataValidationDialog(
+      this.#sharedDataValidation,
       this.#commandBus,
       this.queries,
       () => this.#getSelectionRange(),
@@ -1000,7 +1027,7 @@ export class WebToolbar extends SearToolbar {
         };
     if (!range) return;
     if (label === 'Custom sort') {
-      this.#sheetSortDialog ??= new WebSheetSortDialog(this.#commandBus, () => this.sheetTextInput?.startListener());
+      this.#sheetSortDialog ??= new WebSheetSortDialog(this.#sharedSheetSort, this.#commandBus, () => this.sheetTextInput?.startListener());
       const cells = this.queries?.has(ReadSheetCellDataQuery) ? this.queries.run(ReadSheetCellDataQuery, void 0) : null;
       const headerNames = Array.from({ length: range.end[1] - range.start[1] + 1 }, (_, index) => {
         const value = cells?.getItem(range.start[0], range.start[1] + index)?.value;
@@ -1065,7 +1092,7 @@ export class WebToolbar extends SearToolbar {
       });
     }
     if (!this.#commandBus.has(SetSheetColumnFilterCommand.id)) return;
-    this.#sheetFilterDialog ??= new WebSheetFilterDialog(this.#commandBus, this.queries, this.platform);
+    this.#sheetFilterDialog ??= new WebSheetFilterDialog(this.#sharedSheetFilter, this.#commandBus, this.queries, this.platform);
     this.#sheetFilterDialog.open(selection.anchor[1]);
   }
 
@@ -1277,7 +1304,7 @@ export class WebToolbar extends SearToolbar {
       }
       return;
     }
-    this.#commandBus?.run(action === 'undo' ? UndoSheetCommand : RedoSheetCommand, void 0);
+    this.#actions.invoke('history.' + action);
   }
 
   #bindCellFormatStatus(): void {
@@ -1395,7 +1422,10 @@ export class WebToolbar extends SearToolbar {
   }
 
   #refreshFillPalette(): void {
-    const palette = document.querySelector<HTMLElement>('[data-testid="toolbar-popover-fillColor"]');
+    const anchor = this.#toolbarRoot?.querySelector('[data-testid="' + SheetToolbarControlId.CellFill + '"]');
+    const layer = anchor?.getAttribute('aria-controls');
+    const palette = layer && anchor?.ownerDocument.getElementById(layer)
+      ?.querySelector<HTMLElement>('[data-testid="toolbar-popover-fillColor"]');
     const fills = readSheetCellFills(this.#searCore.getDataEngine());
     const ranges = this.#getSelectionRanges();
     if (!palette || !fills || ranges.length === 0) return;
@@ -1433,46 +1463,20 @@ export class WebToolbar extends SearToolbar {
     return this.#getSelectionRange();
   }
 
-  async #copy(): Promise<void> {
-    if (!this.#commandBus) return;
-    const selectedText = this.queries?.has(ReadSelectedCellEditTextQuery)
-      ? this.queries.run(ReadSelectedCellEditTextQuery, void 0)
-      : null;
-    if (selectedText !== null && selectedText !== undefined) {
-      if (!selectedText) return;
-      try {
-        await this.#clipboard.write({ plainText: selectedText });
-      } catch (error) {
-        this.platform.warn('Toolbar text copy failed.', error);
-      }
-      return;
-    }
-    if (this.#getSelectionRanges().length > 1) {
-      this.#showToast('Copying noncontiguous selections is not supported.');
-      return;
-    }
-    try {
-      const result = this.#commandBus.run(CopyRangeCommand, void 0);
-      await this.#clipboard.write(result.payload);
-    } catch (error) {
-      this.platform.warn('Toolbar clipboard copy failed.', error);
-    }
-  }
-
   #openSheetContextMenu(surface: Element, event: MouseEvent): void {
     if (!this.#commandBus?.has(SelectRangeCommand)) return;
     const rows = readSheetRowSizes(this.#searCore.getDataEngine());
     const columns = readSheetColumnSizes(this.#searCore.getDataEngine());
     if (!rows || !columns || !rows.shape[1] || !columns.shape[1]) return;
     const rect = surface.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    const { x, y, target: hit } = createSheetPointerPosition(
+      this.#searCore, event.clientX - rect.left, event.clientY - rect.top,
+    );
     const config = this.#searCore.configEngine.getDefaultConfig();
     const headerX = config.sheetOffsetX ?? 50;
     const headerY = config.sheetOffsetY ?? 24;
     if (x < 0 || y < 0 || (x < headerX && y < headerY)) return;
     const scroll = this.#searCore.renderEngine.scrollManager.getState();
-    const hit = this.#searCore.eventEngine?.getNodeAtViewPoint(x, y)?.properties;
     const isColumnHeader = y < headerY;
     const isRowHeader = x < headerX;
     const hitRow = hit?.startRowIndex;
@@ -1521,27 +1525,13 @@ export class WebToolbar extends SearToolbar {
     event.preventDefault();
     if (!withinSelection) this.#commandBus.run(SelectRangeCommand, { anchor, focus });
     const actions: SheetContextAction[] = [];
-    if (this.#commandBus.has(CopyRangeCommand))
-      actions.push({
-        label: 'sheet.menu.copy',
-        run: () => {
-          void this.#copy();
-        },
-      });
-    if (this.#commandBus.has(CutRangeCommand))
-      actions.push({
-        label: 'sheet.menu.cut',
-        run: () => {
-          void this.#cut();
-        },
-      });
-    if (this.#commandBus.has(PasteRangeCommand))
-      actions.push({
-        label: 'sheet.menu.paste',
-        run: () => {
-          void this.#paste();
-        },
-      });
+    for (const [id, command] of [
+      ['copy', CopyRangeCommand], ['cut', CutRangeCommand], ['paste', PasteRangeCommand],
+    ] as const) {
+      if (!this.#commandBus.has(command)) continue;
+      const descriptor = this.#actions.read('sheet.clipboard.' + id);
+      if (descriptor) actions.push({ descriptor, run: () => this.#actions.invoke(descriptor.key) });
+    }
     if (this.#commandBus.has(ClearRangeContentsCommand))
       actions.push({
         label: 'sheet.menu.clear',
@@ -1600,79 +1590,28 @@ export class WebToolbar extends SearToolbar {
     this.#contextMenu.open(event.clientX, event.clientY, actions);
   }
 
-  async #cut(): Promise<void> {
-    if (!this.#commandBus) return;
-    const selectedText = this.queries?.has(ReadSelectedCellEditTextQuery)
-      ? this.queries.run(ReadSelectedCellEditTextQuery, void 0)
-      : null;
-    if (selectedText !== null && selectedText !== undefined) {
-      if (!selectedText) return;
-      try {
-        await this.#clipboard.write({ plainText: selectedText });
-        this.#commandBus.run(HandleDocumentInputCommand, { kind: 'delete' });
-      } catch (error) {
-        this.platform.warn('Toolbar text cut failed.', error);
-      }
-      return;
+  #onPasteError(error: unknown): void {
+    if (!this.#container) return;
+    if (error instanceof SheetClipboardError && error.code === SheetClipboardErrorCode.TargetOutOfBounds) {
+      const { target, columnCount, columnLimit } = error.details;
+      const exceedsColumns =
+        Array.isArray(target) &&
+        typeof target[1] === 'number' &&
+        typeof columnCount === 'number' &&
+        typeof columnLimit === 'number' &&
+        target[1] + columnCount > columnLimit;
+      this.#showToast(
+        exceedsColumns ? 'Paste range exceeds the sheet column limit.' : 'Paste range exceeds the sheet bounds.'
+      );
+    } else if (
+      error instanceof SheetClipboardError &&
+      error.code === SheetClipboardErrorCode.TargetIntersectsMergedCells
+    ) {
+      this.#showToast('Paste range includes merged cells; hidden content was not written.');
+    } else if (error instanceof SheetClipboardError && error.code === SheetClipboardErrorCode.InputRejected) {
+      this.#showToast(error.message);
     }
-    if (this.#getSelectionRanges().length > 1) {
-      this.#showToast('Cutting noncontiguous selections is not supported.');
-      return;
-    }
-    try {
-      const result = this.#commandBus.run(CutRangeCommand, void 0);
-      await this.#clipboard.write(result.payload);
-    } catch (error) {
-      this.platform.warn('Toolbar clipboard cut failed.', error);
-    }
-  }
-
-  async #paste(): Promise<void> {
-    if (!this.#commandBus) return;
-    const editingAtStart = this.queries?.has(IsCellEditingQuery) && this.queries.run(IsCellEditingQuery, void 0);
-    try {
-      const payload = await this.#clipboard.read();
-      if (editingAtStart) {
-        if (payload?.plainText)
-          this.#commandBus.run(HandleDocumentInputCommand, {
-            kind: TextInputKind.Text,
-            text: payload.plainText,
-          });
-        return;
-      }
-      if (payload) {
-        const result = this.#commandBus.run(PasteRangeCommand, { payload });
-        await result.completion;
-        if (result.workbookMove) return;
-        this.#commandBus.run(SelectRangeCommand, {
-          anchor: [result.range.start[0], result.range.start[1]],
-          focus: [result.range.end[0], result.range.end[1]],
-        });
-      }
-    } catch (error) {
-      if (error instanceof SheetClipboardError && error.code === SheetClipboardErrorCode.TargetOutOfBounds) {
-        const { target, columnCount, columnLimit } = error.details;
-        const exceedsColumns =
-          Array.isArray(target) &&
-          typeof target[1] === 'number' &&
-          typeof columnCount === 'number' &&
-          typeof columnLimit === 'number' &&
-          target[1] + columnCount > columnLimit;
-        this.#showToast(
-          exceedsColumns ? 'Paste range exceeds the sheet column limit.' : 'Paste range exceeds the sheet bounds.'
-        );
-      } else if (
-        error instanceof SheetClipboardError &&
-        error.code === SheetClipboardErrorCode.TargetIntersectsMergedCells
-      ) {
-        this.#showToast('Paste range includes merged cells; hidden content was not written.');
-      } else if (error instanceof SheetClipboardError && error.code === SheetClipboardErrorCode.InputRejected) {
-        this.#showToast(error.message);
-      }
-      this.platform.warn('Toolbar clipboard paste failed.', error);
-    } finally {
-      if (editingAtStart && this.queries?.run(IsCellEditingQuery, void 0)) this.sheetTextInput?.refocus();
-    }
+    this.platform.warn('Toolbar clipboard paste failed.', error);
   }
 
   #setAlignment(alignment: SheetHorizontalAlignment): void {
@@ -1730,7 +1669,7 @@ export class WebToolbar extends SearToolbar {
   }
 
   #openDeleteDuplicatesDialog(range: { anchor: [number, number]; focus: [number, number] }): void {
-    document.querySelector('.sear-toolbar-duplicate-dialog')?.remove();
+    this.#duplicateDialog.close();
     const startRow = Math.min(range.anchor[0], range.focus[0]);
     const endRow = Math.max(range.anchor[0], range.focus[0]);
     const startColumn = Math.min(range.anchor[1], range.focus[1]);
@@ -1800,12 +1739,13 @@ export class WebToolbar extends SearToolbar {
     }
     root.appendChild(panel);
 
-    const close = () => root.remove();
+    this.#duplicateDialog.open(
+      () => root.remove(),
+      () => focusWebSheetSurface(this.#searCore.renderEngine?.renderContext?.getRoot()),
+    );
+    const close = () => this.#duplicateDialog.close(true);
     root.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      close();
+      if (!(event.target instanceof HTMLSelectElement)) this.#duplicateDialog.handleEscape(event);
     });
     panel.querySelector<HTMLElement>('.sear-toolbar-duplicate-close')?.addEventListener('click', close);
     panel.querySelector<HTMLElement>('[data-role="cancel"]')?.addEventListener('click', close);

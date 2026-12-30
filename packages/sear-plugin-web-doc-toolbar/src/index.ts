@@ -9,3 +9,5 @@ export { WebDocToolbar } from './web/WebDocToolbar';
 export { WebDocTableMenu } from './web/WebDocTableMenu';
 
 export { WebDocBlockHandlePlugin } from './web/WebDocBlockHandlePlugin';
+
+export { createWebDocToolbarPlugin } from './web/createWebDocToolbarPlugin';

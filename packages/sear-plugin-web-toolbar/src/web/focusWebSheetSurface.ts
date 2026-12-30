@@ -6,5 +6,5 @@ export function focusWebSheetSurface(surface: unknown): boolean {
   const target = proxy instanceof HTMLElement ? proxy : surface;
   if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
   target.focus({ preventScroll: true });
-  return document.activeElement === target;
+  return target.ownerDocument.activeElement === target;
 }

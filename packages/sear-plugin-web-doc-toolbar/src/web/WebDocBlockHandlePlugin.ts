@@ -1,3 +1,5 @@
+import { PointerPlugin } from '@searsuite/sear-render-cursor';
+import { RenderInvalidationPlugin, type RenderInvalidation } from '@searsuite/sear-render-scroll';
 import { PresentationCommandBus } from '@searsuite/sear-assembly-commands';
 import { CloseOverlayCommand, I18nPlugin, OpenOverlayCommand, OverlayPlugin } from '@searsuite/sear-render';
 import { EditorShortcutScope, ShortcutPlugin } from '@searsuite/sear-render-input';
@@ -39,6 +41,7 @@ ${docActionPanelStyles}
 /** Optional Web grip for block-owned commands, with a pointer bridge to the optional sorting view. */
 @Injectable()
 export class WebDocBlockHandlePlugin extends DocView {
+  /** DI token for the document's block handle and action menu. */
   public static readonly symbol = Symbol.for('WebDocBlockHandlePlugin');
   #runtime!: DocViewRuntime;
   #presentation!: PresentationCommandBus;
@@ -58,9 +61,10 @@ export class WebDocBlockHandlePlugin extends DocView {
     return this.#view && this.#sorting
       ? this.#runtime.queries.run(ReadDocBlockGestureQuery, undefined) : null;
   }
-  #frame: number | undefined;
+  #frame: RenderInvalidation | undefined;
   readonly #disposers: (() => void)[] = [];
 
+  /** Create the handle plugin before its editor supplies the host surface. */
   public constructor() { super(new PluginKey('WebDocBlockHandle')); }
 
   /** Mounts the grip and its contextual panel for this editor's DOM surface. */
@@ -98,6 +102,9 @@ export class WebDocBlockHandlePlugin extends DocView {
         },
       }),
     );
+    this.#frame = container.resolve<RenderInvalidationPlugin>(RenderInvalidationPlugin.symbol).register({
+      key: this.key.key, priority: -10, render: () => this.#update(),
+    });
     this.#view = view;
     const document = view.ownerDocument;
     const root = document.createElement('div');
@@ -121,7 +128,16 @@ export class WebDocBlockHandlePlugin extends DocView {
       element.addEventListener(name, listener, capture);
       this.#disposers.push(() => element.removeEventListener(name, listener, capture));
     };
-    listen(view, 'pointermove', this.#onSurfaceMove as EventListener);
+    this.#disposers.push(container.resolve<PointerPlugin>(PointerPlugin.symbol).registerInput({
+      key: this.key.key,
+      priority: 30,
+      kind: 'move',
+      handle: ({ position, buttons }) => {
+        if (buttons || this.#drag || this.#panel?.hidden === false) return;
+        this.#pointer = position;
+        this.#schedule();
+      },
+    }));
     listen(document, 'pointermove', (event) => {
       if (!this.#pointer || this.#drag || this.#panel?.hidden === false) return;
       if (event.target instanceof Node && view.contains(event.target) || isDocActionControlOf(event.target, view)) return;
@@ -148,7 +164,7 @@ export class WebDocBlockHandlePlugin extends DocView {
         key.preventDefault();
         key.stopPropagation();
         this.#open(true);
-      } else if (this.#panel?.hidden === false) navigateDocActionPanel(this.#panel, key);
+      } else if (this.#panel?.hidden === false) navigateDocActionPanel(this.#panel, key, this.#presentation, this.key.key);
     });
     listen(document, 'pointerdown', (event) => {
       if (root.contains(event.target as Node)) return;
@@ -165,11 +181,6 @@ export class WebDocBlockHandlePlugin extends DocView {
       this.#disposers.push(observations.subscribe(DocSelectionObservation, this.#schedule));
   }
 
-  #onSurfaceMove = (event: PointerEvent): void => {
-    if (event.buttons || this.#drag || this.#panel?.hidden === false) return;
-    this.#pointer = { x: event.clientX, y: event.clientY };
-    this.#schedule();
-  };
   #onLeave = (event: PointerEvent): void => {
     const next = event.relatedTarget;
     if (next instanceof Node && (this.#view?.contains(next) || this.#root?.contains(next))) return;
@@ -180,11 +191,8 @@ export class WebDocBlockHandlePlugin extends DocView {
     }
   };
   #schedule = (): void => {
-    if ((!this.#pointer && this.#panel?.hidden !== false) || this.#drag || this.#frame !== undefined) return;
-    this.#frame = requestAnimationFrame(() => {
-      this.#frame = undefined;
-      this.#update();
-    });
+    if ((!this.#pointer && this.#panel?.hidden !== false) || this.#drag) return;
+    this.#frame?.request();
   };
   #bounds(): readonly DocBlockBounds[] { return this.#runtime.queries.run(ReadDocBlockBoundsQuery, undefined); }
 
@@ -199,8 +207,8 @@ export class WebDocBlockHandlePlugin extends DocView {
       return;
     }
     const block = open ? bounds.find((item) => item.index === this.#target?.index && item.id === this.#target.id)
-      : bounds.find(({ rect }) => this.#pointer && this.#pointer.y >= surface.top + rect.y &&
-        this.#pointer.y < surface.top + rect.y + rect.height);
+      : bounds.find(({ rect }) => this.#pointer && this.#pointer.y >= rect.y &&
+        this.#pointer.y < rect.y + rect.height);
     if (!block || block.rect.y + block.rect.height <= 0 || block.rect.y >= surface.height) {
       this.#close();
       this.#hide();
@@ -268,7 +276,11 @@ export class WebDocBlockHandlePlugin extends DocView {
       phase: DocBlockGesturePhase.Begin, index: target.index, id: target.id, ...(target.path ? { path: target.path } : {}), pointer: this.#gesturePoint(event),
       reducedMotion: this.#view?.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches ?? false,
     });
-    if (this.#drag) this.#grip?.setPointerCapture(event.pointerId);
+    if (this.#drag) {
+      // The grip suppresses native focus. The editor that accepted the drag owns Escape.
+      this.#focusEditor();
+      this.#grip?.setPointerCapture(event.pointerId);
+    }
   };
   #gesturePoint(event: PointerEvent): DocBlockGesturePoint {
     const surface = this.#view!.getBoundingClientRect();
@@ -378,7 +390,7 @@ export class WebDocBlockHandlePlugin extends DocView {
   /** Removes all native listeners and abandons any uncommitted pointer gesture. */
   public destroyView(): void {
     this.assertRuntimeWriteAllowed();
-    if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
+    this.#frame?.dispose();
     this.#frame = undefined;
     for (const dispose of this.#disposers.splice(0).reverse()) dispose();
     this.#root?.remove();

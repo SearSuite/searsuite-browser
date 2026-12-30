@@ -69,7 +69,7 @@ export class WebDropdownController {
       observations.subscribe(DropdownPickerRequest, (input) => this.open(input)),
       platform.addEventListener(document, 'focusin', (event) => {
         const target = (event as FocusEvent).target;
-        if (this.#overlay.active && this.#panel && target instanceof Element && target.id === 'searTextInput') {
+        if (this.#overlay.active && this.#panel && this.#textInput?.owns(target)) {
           this.#panel.querySelector<HTMLInputElement>('[aria-label="Search dropdown options"]')?.focus();
         }
       }),
@@ -226,14 +226,17 @@ export class WebDropdownController {
     });
     action('Close dropdown options', () => this.#close(true));
     this.#overlay.open(() => this.#remove(), () => this.#restoreFocus());
-    this.#controls.listen(panel, 'keydown', (key) => this.#navigate(key));
+    this.#controls.listen(panel, 'keydown', (key) => {
+      if (key.key === 'Escape') this.#overlay.handleEscape(key);
+      else this.#navigate(key);
+    });
     document.body.append(panel);
     render();
     if (this.#overlay.active) search.focus();
     this.#focusFrame = this.#platform.requestAnimationFrame(() => {
       this.#focusFrame = null;
       if (this.#overlay.active && this.#panel === panel &&
-          (document.activeElement === document.body || document.activeElement?.id === 'searTextInput')) search.focus();
+          (document.activeElement === document.body || this.#textInput?.owns(document.activeElement))) search.focus();
     });
   }
   #close(restoreFocus = false): void {

@@ -2,13 +2,13 @@
 
 Provides Web workbook tabs and Sheet structure controls. Pass an optional host-owned element to `new WebSheetTabBar(actions)` to display controls between Add Sheet and the sheet tabs.
 
-Pass the bottom bar’s shortcut plugin to the Workbook factory so each active Sheet owns one keyboard registration.
+Pass the bottom bar’s shortcut plugin to the Workbook factory so each active Sheet owns its shortcut registration, tab menus and status messages. Menu dismissal and focus restoration use that Sheet’s presentation.
 
 ```ts
 const bottomBar = new WebBottomBar(platform);
 const workbook = createWorkbookEditor({
   ...options,
-  presentationPlugins: [bottomBar.createShortcutPlugin()],
+  presentationPlugins: [...(options.presentationPlugins ?? []), bottomBar.createShortcutPlugin()],
 });
 bottomBar.mount(container, { workbook: { editor: workbook, createSheetState } });
 ```

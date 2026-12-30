@@ -43,30 +43,56 @@ export class WebPointerCapture extends PointerCapture {
     this.#eventTarget = eventTarget;
   }
 
+  public override listenStart(listener: (point: PointerCapturePoint, pointerId: number) => boolean): () => void {
+    const root = this.#renderContext.getRoot() as HTMLElement | SVGElement;
+    return this.#platform.addEventListener(root, 'pointerdown', (event) => {
+      const pointer = event as PointerEvent;
+      if (pointer.button !== 0 || pointer.defaultPrevented) return;
+      root.focus?.({ preventScroll: true });
+      if (listener(this.#readPoint(pointer), pointer.pointerId)) pointer.preventDefault();
+    });
+  }
+
   /** @inheritdoc */
   public override start(handlers: PointerCaptureHandlers): () => void {
     this.stop();
     const id = Symbol('PointerCaptureSession');
-    const disposeMove = this.#platform.addEventListener(this.#eventTarget, PlatformEventName.MouseMove, (event) => {
-      if (this.#session?.id !== id) return;
-      handlers.onMove?.(this.#readPoint(event));
-    });
-    const disposeRelease = this.#platform.addEventListener(this.#eventTarget, PlatformEventName.MouseUp, (event) => {
-      if (this.#session?.id !== id) return;
-      const point = this.#readPoint(event);
-      this.#stopSession(id);
-      handlers.onRelease(point);
-    });
-    const disposers = [disposeMove, disposeRelease];
-    if (handlers.onCancel) {
-      disposers.push(this.#platform.addEventListener(this.#eventTarget, 'pointercancel', () => {
-        if (this.#session?.id !== id) return;
-        this.#stopSession(id);
-        handlers.onCancel?.();
-      }));
-    }
+    const { pointerId } = handlers;
+    const root = this.#renderContext.getRoot() as Element;
+    const disposers: (() => void)[] = [];
     this.#session = { id, disposers };
-    return () => this.#stopSession(id);
+    const accepts = (event: unknown) => this.#session?.id === id &&
+      (pointerId === undefined || (event as PointerEvent).pointerId === pointerId);
+    const cancel = (event: unknown) => {
+      if (!accepts(event)) return;
+      this.#stopSession(id);
+      handlers.onCancel?.();
+    };
+    try {
+      if (pointerId !== undefined && root.setPointerCapture) {
+        root.setPointerCapture(pointerId);
+        disposers.push(() => {
+          if (root.hasPointerCapture(pointerId)) root.releasePointerCapture(pointerId);
+        });
+        disposers.push(this.#platform.addEventListener(root, 'lostpointercapture', cancel));
+      }
+      const move = pointerId === undefined ? PlatformEventName.MouseMove : 'pointermove';
+      const up = pointerId === undefined ? PlatformEventName.MouseUp : 'pointerup';
+      disposers.push(this.#platform.addEventListener(this.#eventTarget, move, (event) => {
+        if (accepts(event)) handlers.onMove?.(this.#readPoint(event));
+      }));
+      disposers.push(this.#platform.addEventListener(this.#eventTarget, up, (event) => {
+        if (!accepts(event)) return;
+        this.#stopSession(id);
+        handlers.onRelease(this.#readPoint(event));
+      }));
+      if (handlers.onCancel || pointerId !== undefined)
+        disposers.push(this.#platform.addEventListener(this.#eventTarget, 'pointercancel', cancel));
+      return () => this.#stopSession(id);
+    } catch (error) {
+      this.#stopSession(id);
+      throw error;
+    }
   }
 
   /** @inheritdoc */
@@ -78,7 +104,13 @@ export class WebPointerCapture extends PointerCapture {
     const session = this.#session;
     if (!session || session.id !== id) return;
     this.#session = null;
-    for (const dispose of session.disposers) dispose();
+    for (let index = session.disposers.length - 1; index >= 0; index--) {
+      try {
+        session.disposers[index]();
+      } catch (error) {
+        this.#platform.warn('Pointer capture cleanup failed.', error);
+      }
+    }
   }
 
   #readPoint(event: unknown): PointerCapturePoint {

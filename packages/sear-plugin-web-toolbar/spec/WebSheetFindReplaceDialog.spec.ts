@@ -20,7 +20,7 @@ const matches: SheetFindMatch[] = [
 
 function createDialog(results: readonly SheetFindMatch[] = matches, selection: () => {
   readonly anchor: [number, number]; readonly focus: [number, number];
-} | null = () => ({ anchor: [0, 0], focus: [3, 2] }), focusGrid = jest.fn(), focus?: FocusPlugin) {
+} | null = () => ({ anchor: [0, 0], focus: [3, 2] }), focusGrid = jest.fn(), focus?: FocusPlugin, surface?: HTMLElement) {
   const run = jest.fn();
   const has = jest.fn(() => true);
   let commandListener: ((event: SheetCommandEvent) => void) | null = null;
@@ -45,7 +45,7 @@ function createDialog(results: readonly SheetFindMatch[] = matches, selection: (
   const queries = { run: query } as unknown as SheetQueryRegistry;
   const platform = new WebPlatform();
   const addEventListener = jest.spyOn(platform, 'addEventListener');
-  const dialog = new WebSheetFindReplaceDialog(WebSheetFindReplaceDialog.register(createWebToolbarBindings(focus)), commands, queries, selection, platform, focusGrid);
+  const dialog = new WebSheetFindReplaceDialog(WebSheetFindReplaceDialog.register(createWebToolbarBindings(focus, surface)), commands, queries, selection, platform, focusGrid);
   dialog.open();
   const root = document.querySelector<HTMLElement>('.sear-find-replace')!;
   const field = (name: string) => root.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-field="${name}"]`)!;
@@ -115,7 +115,10 @@ describe('WebSheetFindReplaceDialog', () => {
   });
 
   it('BUG-646 closes with Escape and restores grid input focus', () => {
-    const { dialog, root, field, focusGrid } = createDialog();
+    const surface = document.createElement('canvas');
+    const { dialog, root, field, focusGrid } = createDialog(undefined, undefined, undefined, undefined, surface);
+    field('find').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true }));
+    expect(root.isConnected).toBe(true);
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     field('find').dispatchEvent(escape);
     expect(escape.defaultPrevented).toBe(true);
@@ -153,17 +156,23 @@ describe('WebSheetFindReplaceDialog', () => {
     }
   });
 
-  it('BUG-786 closes with Escape after focus moves outside the panel', () => {
-    const { dialog, focusGrid } = createDialog();
+  it('BUG-786 closes with Escape on the owning grid and leaves unrelated controls alone', () => {
+    const surface = document.createElement('canvas');
+    const { dialog, root, focusGrid } = createDialog(undefined, undefined, undefined, undefined, surface);
     const outside = document.createElement('button');
-    document.body.appendChild(outside);
+    document.body.append(outside, surface);
     outside.focus();
+    const foreign = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    outside.dispatchEvent(foreign);
+    expect(foreign.defaultPrevented).toBe(false);
+    expect(root.isConnected).toBe(true);
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    outside.dispatchEvent(escape);
+    surface.dispatchEvent(escape);
     expect(escape.defaultPrevented).toBe(true);
     expect(document.querySelector('.sear-find-replace')).toBeNull();
     expect(focusGrid).toHaveBeenCalledTimes(1);
     outside.remove();
+    surface.remove();
     dialog.destroy();
   });
 

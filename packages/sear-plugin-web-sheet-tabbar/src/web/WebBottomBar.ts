@@ -1,5 +1,9 @@
+import { PresentationCommandBus } from '@searsuite/sear-assembly-commands';
+import { OverlayPlugin } from '@searsuite/sear-render';
+import { Scroller } from '@searsuite/sear-render-scroll';
+import { focusWebSheetSurface, WebStatusNotice, WebToolbarBindings, type WebToolbarPanel } from '@searsuite/sear-plugin-web-toolbar';
 import { PluginKey, PresentationPlugin, type PresentationPluginOptions } from '@searsuite/sear-assembly-plugin';
-import { ShortcutPlugin, type ShortcutEvent } from '@searsuite/sear-render-input';
+import { FocusPlugin, ShortcutPlugin, type ShortcutEvent } from '@searsuite/sear-render-input';
 import { Injectable, Inject } from '@searsuite/sear-foundation-di';
 import { Platform } from '@searsuite/sear-foundation-platform';
 import { WorkbookActiveSheetEditorObservation, type WorkbookEditor } from '@searsuite/sear-assembly-workbook-kernel';
@@ -68,6 +72,12 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
   /** DI token for resolving the browser bottom bar adapter. */
   public static readonly symbol = Symbol.for('WebBottomBar');
 
+  readonly #standaloneNotice: WebStatusNotice;
+  #sheet: {
+    menu: WebToolbarPanel;
+    notice: ReturnType<WebToolbarBindings['notice']>;
+    surface: unknown;
+  } | undefined;
   #container: HTMLElement | null = null;
   #root: HTMLElement | null = null;
   #styleElement: HTMLStyleElement | null = null;
@@ -85,23 +95,50 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
   constructor(@Inject(Platform.symbol) platform: Platform) {
     super();
     this.#platform = platform;
+    this.#standaloneNotice = new WebStatusNotice(platform, 'sear-sheet-bottom-bar__toast');
   }
 
   /** Include this feature in the Workbook's presentationPlugins before the first Sheet is mounted. */
   public createShortcutPlugin(): NonNullable<PresentationPluginOptions['presentationPlugins']>[number] {
-    const handle = (event: ShortcutEvent) => this.#handleShortcut(event);
+    const bind = (bindings: WebToolbarBindings, surface: unknown) => {
+      const sheet = {
+        surface,
+        menu: bindings.panel('workbook.tabs.menu'),
+        notice: bindings.notice('workbook.tabs.notice', this.#platform, 'sear-sheet-bottom-bar__toast'),
+      };
+      const release = bindings.shortcut('workbook.tabs', 100)((event) =>
+        this.#sheet === sheet && this.#handleShortcut(event));
+      this.#sheet = sheet;
+      if (this.#tabBar instanceof WebSheetTabBar) this.#tabBar.bindMenu(sheet.menu);
+      return () => {
+        if (this.#sheet === sheet) {
+          this.#sheet = undefined;
+          if (this.#tabBar instanceof WebSheetTabBar) this.#tabBar.bindMenu(undefined);
+        }
+        release();
+        bindings.dispose();
+      };
+    };
     @Injectable()
     class WebWorkbookShortcutPlugin extends PresentationPlugin {
       public static readonly symbol = Symbol.for('WebWorkbookShortcutPlugin');
-      readonly #shortcuts: ShortcutPlugin;
+      readonly #bindings: WebToolbarBindings;
+      readonly #surface: unknown;
 
-      public constructor(@Inject(ShortcutPlugin.symbol) shortcuts: ShortcutPlugin) {
+      public constructor(
+        @Inject(PresentationCommandBus.symbol) commands: PresentationCommandBus,
+        @Inject(OverlayPlugin.symbol) overlays: OverlayPlugin,
+        @Inject(ShortcutPlugin.symbol) shortcuts: ShortcutPlugin,
+        @Inject(FocusPlugin.symbol) focus: FocusPlugin,
+        @Inject(Scroller.ContainerSymbol, { optional: true }) surface?: unknown,
+      ) {
         super(new PluginKey('WebWorkbookShortcutPlugin'));
-        this.#shortcuts = shortcuts;
+        this.#bindings = new WebToolbarBindings(commands, overlays, shortcuts, focus);
+        this.#surface = surface;
       }
 
       protected onInitialize(): () => void {
-        return this.#shortcuts.register({ key: this.key.key, priority: 100, handle });
+        return bind(this.#bindings, this.#surface);
       }
     }
     return WebWorkbookShortcutPlugin;
@@ -114,6 +151,7 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
     this.#container = target as HTMLElement;
     this.#options = options;
     this.#tabBar = options.tabBar ?? new WebSheetTabBar();
+    if (this.#tabBar instanceof WebSheetTabBar) this.#tabBar.bindMenu(this.#sheet?.menu);
     this.#statusBar = options.statusBar ?? new WebSheetStatusBar();
     this.#injectCSS();
     this.#bindWorkbookObservations();
@@ -122,6 +160,8 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
   }
 
   public destroy(): void {
+    this.#standaloneNotice.close();
+    this.#sheet?.notice.close();
     this.#unbindWorkbookObservations();
     this.#tabBar.destroy();
     this.#statusBar.destroy();
@@ -253,8 +293,6 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
         : 0;
     if (!add && (event.shiftKey || !direction)) return false;
 
-    const target = this.#container?.ownerDocument.activeElement;
-    if (!target || (target.id !== 'searTextInput' && !target.closest('[role="grid"]'))) return false;
     const workbook = binding.editor;
     const activeEditor = workbook.sheets.getActiveEditor();
     if (activeEditor.queries.has(IsCellEditingQuery) && activeEditor.queries.run(IsCellEditingQuery, undefined))
@@ -268,7 +306,7 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
     const next = index < 0 ? undefined : sheets[index + direction];
     if (next) {
       this.#activateWorkbookSheet(workbook, next.id);
-      this.#container?.ownerDocument.querySelector<HTMLElement>('[role="grid"]')?.focus();
+      focusWebSheetSurface(this.#sheet?.surface);
     }
     return true;
   }
@@ -370,7 +408,7 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
     if (sheetEditor.commands.has(SelectRangeCommand)) {
       sheetEditor.commands.run(SelectRangeCommand, { anchor: [0, 0], focus: [0, 0] });
     }
-    this.#container?.ownerDocument.querySelector<HTMLElement>('[role="grid"]')?.focus();
+    focusWebSheetSurface(this.#sheet?.surface);
   }
 
   #activateWorkbookSheet(workbook: WorkbookEditor, sheetId: string): void {
@@ -389,17 +427,9 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
   }
 
   #showToast(message: string): void {
-    const existing = document.querySelector('.sear-sheet-bottom-bar__toast');
-    if (existing) existing.remove();
-
-    const toast = document.createElement('div');
-    toast.className = 'sear-sheet-bottom-bar__toast';
-    toast.textContent = message;
-    document.body.appendChild(toast);
-
-    this.#platform.setTimeout(function removeSheetBottomBarToast() {
-      if (toast.parentNode) toast.parentNode.removeChild(toast);
-    }, 2000);
+    if (!this.#container) return;
+    const notice = this.#sheet?.notice ?? this.#standaloneNotice;
+    notice.show(this.#container.ownerDocument, message);
   }
 
   #getSelectionStatusText(): string {

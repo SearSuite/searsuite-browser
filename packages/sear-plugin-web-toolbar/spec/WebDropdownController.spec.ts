@@ -121,7 +121,8 @@ function action(label: string) {
   button.click();
 }
 it('opens scoped Alt+Down, filters and toggles current options, configures and releases handlers', () => {
-  const h = harness();
+  const textInput = new WebTextInput();
+  const h = harness(textInput);
   try {
     key(h.surface, 'ArrowDown', { altKey: true });
     expect(document.querySelector('[aria-label="Dropdown options"]')).toBeNull();
@@ -133,6 +134,8 @@ it('opens scoped Alt+Down, filters and toggles current options, configures and r
     hiddenInput.id = 'searTextInput';
     h.surface.append(hiddenInput);
     hiddenInput.focus();
+    expect(document.activeElement).toBe(hiddenInput);
+    textInput.startListener();
     expect(document.activeElement).toBe(search);
     search.value = 'bet';
     search.dispatchEvent(new Event('input'));
@@ -160,6 +163,7 @@ it('opens scoped Alt+Down, filters and toggles current options, configures and r
     expect(h.configure).toHaveBeenCalledTimes(2);
   } finally {
     h.cleanup();
+    textInput.stopListener();
   }
 });
 it('keeps keyboard option focus when the deferred opening frame runs', () => {

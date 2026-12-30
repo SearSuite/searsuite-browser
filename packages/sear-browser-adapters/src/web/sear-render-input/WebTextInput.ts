@@ -23,6 +23,11 @@ import {
 export class WebTextInput extends TextInput {
   public override readonly supportsProgrammaticCopy = true;
 
+  /** Element identity distinguishes editors sharing a document and native event source. */
+  public override owns(target: unknown): boolean {
+    return this.#hiddenInput !== null && this.#hiddenInput === target;
+  }
+
   /** Requests a native copy so the existing clipboard event writes the registered formats. */
   public override requestCopy(): void {
     this.refocus();
@@ -39,6 +44,12 @@ export class WebTextInput extends TextInput {
   readonly #boundHandleComposingKeydown: EventListener;
   readonly #boundCompositionEnd: EventListener;
   readonly #boundHandleInput: EventListener;
+  readonly #onBeforeInput: EventListener = (event) => {
+    if (event.defaultPrevented || !event.cancelable || (event as InputEvent).isComposing) return;
+    if (!this.textHandlers?.onBeforeInput?.()) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
   readonly #boundHandlePaste: EventListener;
   readonly #boundHandleCut: EventListener;
   readonly #boundHandleCopy: EventListener;
@@ -92,6 +103,7 @@ export class WebTextInput extends TextInput {
     }
     this.#createHiddenInput();
     this.#isListening = true;
+    this.#hiddenInput?.addEventListener("beforeinput", this.#onBeforeInput);
     this.#hiddenInput?.addEventListener("input", this.#boundHandleInput);
     this.#hiddenInput?.addEventListener("paste", this.#boundHandlePaste);
     this.#hiddenInput?.addEventListener("cut", this.#boundHandleCut);
@@ -118,6 +130,7 @@ export class WebTextInput extends TextInput {
   /** @inheritdoc */
   public override stopListener(): void {
     this.#isListening = false;
+    this.#hiddenInput?.removeEventListener("beforeinput", this.#onBeforeInput);
     this.#hiddenInput?.removeEventListener("input", this.#boundHandleInput);
     this.#hiddenInput?.removeEventListener("paste", this.#boundHandlePaste);
     this.#hiddenInput?.removeEventListener("cut", this.#boundHandleCut);

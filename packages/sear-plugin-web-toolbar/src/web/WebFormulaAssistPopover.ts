@@ -1,3 +1,5 @@
+import type { WebToolbarHint } from './WebToolbarBindings';
+import type { TextInput } from '@searsuite/sear-render-input';
 import type { SheetCommandBus } from '@searsuite/sear-assembly-commands';
 import {
   AcceptFormulaSuggestionCommand,
@@ -37,6 +39,7 @@ const comboboxAttributes = [
 
 /** Browser view for editor-local formula assistance. */
 export class WebFormulaAssistPopover {
+  readonly #hint: WebToolbarHint;
   readonly #commands: SheetCommandBus;
   readonly #renderTarget: Element;
 
@@ -47,6 +50,7 @@ export class WebFormulaAssistPopover {
   readonly #listId = `sear-formula-assist-list-${++nextFormulaAssistId}`;
   #locale: string;
   #lastState: FormulaInputAssistState | null = null;
+  readonly #textInput: TextInput | undefined;
   #comboboxInput: HTMLElement | null = null;
   #priorInputAttributes: Map<string, string | null> | null = null;
   #pointerShield: HTMLElement | null = null;
@@ -54,12 +58,16 @@ export class WebFormulaAssistPopover {
   readonly #handleFocusIn = () => this.#syncCombobox();
 
   constructor(
+    hint: WebToolbarHint,
     observations: ObservationRegistry,
     commands: SheetCommandBus,
     renderTarget: Element,
     defaultLocale = 'en',
+    textInput?: TextInput,
   ) {
+    this.#hint = hint;
     this.#commands = commands;
+    this.#textInput = textInput;
     this.#renderTarget = renderTarget;
     this.#locale = defaultLocale;
     this.#root.className = 'sear-formula-assist';
@@ -80,6 +88,7 @@ export class WebFormulaAssistPopover {
   }
 
   public destroy(): void {
+    this.#hint.close();
     this.#disposeObservation();
     this.#disposeLocaleObservation();
     document.removeEventListener('focusin', this.#handleFocusIn);
@@ -93,8 +102,7 @@ export class WebFormulaAssistPopover {
     this.#lastState = state;
     this.#root.replaceChildren();
     if (!state.anchor || (!state.suggestions.length && !state.signature && !state.diagnostic)) {
-      this.#root.hidden = true;
-      this.#clearCombobox();
+      this.#hint.close();
       return;
     }
     if (state.suggestions.length) {
@@ -183,7 +191,13 @@ export class WebFormulaAssistPopover {
       }
       this.#root.appendChild(diagnostic);
     }
-    this.#root.hidden = false;
+    if (this.#root.hidden) {
+      this.#hint.show(() => {
+        this.#root.hidden = true;
+        this.#clearCombobox();
+      });
+      this.#root.hidden = false;
+    }
     this.#syncCombobox();
     const target = this.#renderTarget.getBoundingClientRect();
     const rect = this.#root.getBoundingClientRect();
@@ -241,8 +255,9 @@ export class WebFormulaAssistPopover {
 
   #syncCombobox(): void {
     const active = document.activeElement;
-    const input = active instanceof HTMLInputElement && active.id === 'searTextInput' ||
-      active instanceof HTMLTextAreaElement && active.classList.contains('sear-formula-bar__input')
+    const grid = this.#renderTarget.getAttribute('data-sear-grid-proxy');
+    const input = active instanceof HTMLInputElement && this.#textInput?.owns(active) ||
+      active instanceof HTMLTextAreaElement && grid && active.getAttribute('data-sear-grid-proxy') === grid
       ? active : null;
     const selected = this.#root.hidden ? null : this.#root.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
     if (!input || !selected) {

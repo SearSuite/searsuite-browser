@@ -104,6 +104,7 @@ export class WebSheetFindReplaceDialog {
     }));
     this.#listenerDisposers.push(this.#platform.addEventListener(root, 'keydown', (event) => {
       const key = event as KeyboardEvent;
+      if (key.key === 'Escape' && !(key.target instanceof HTMLSelectElement)) this.#overlay.handleEscape(key);
       if (key.key === 'Enter' && key.target === this.#findInput()) {
         key.preventDefault();
         key.stopPropagation();
