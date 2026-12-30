@@ -1,3 +1,4 @@
+import { type WebToolbarBindings, type WebToolbarPanel } from '../WebToolbarBindings';
 import { focusWebSheetSurface } from '../focusWebSheetSurface';
 import { WebControlEventScope } from '../WebControlEventScope';
 import { type SheetCommandBus, type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
@@ -16,6 +17,15 @@ import {
 } from '@searsuite/sear-plugin-dropdown';
 /** Host picker, keyboard scope and configuration entry for one mounted Sheet. */
 export class WebDropdownController {
+  /** The command may commit the current draft before opening the dropdown. */
+  public static register(bindings: WebToolbarBindings) {
+    return {
+      shortcut: bindings.shortcut('sheet.dropdown', 150, true),
+      panel: bindings.panel('sheet.dropdown'),
+    };
+  }
+
+  readonly #overlay: WebToolbarPanel;
   readonly #surface: unknown;
   readonly #platform: Platform;
   readonly #commands: SheetCommandBus;
@@ -31,6 +41,7 @@ export class WebDropdownController {
   readonly #disposers: (() => void)[] = [];
   /** Binds typed interaction requests; persistent rule editing stays in the validation dialog. */
   constructor(
+    bindings: ReturnType<typeof WebDropdownController.register>,
     button: HTMLButtonElement,
     surface: unknown,
     platform: Platform,
@@ -40,6 +51,7 @@ export class WebDropdownController {
     configure: (ruleId?: string) => void,
     textInput?: TextInput,
   ) {
+    this.#overlay = bindings.panel;
     this.#surface = surface;
     this.#platform = platform;
     this.#commands = commands;
@@ -57,7 +69,7 @@ export class WebDropdownController {
       observations.subscribe(DropdownPickerRequest, (input) => this.open(input)),
       platform.addEventListener(document, 'focusin', (event) => {
         const target = (event as FocusEvent).target;
-        if (this.#panel && target instanceof Element && target.id === 'searTextInput') {
+        if (this.#overlay.active && this.#panel && target instanceof Element && target.id === 'searTextInput') {
           this.#panel.querySelector<HTMLInputElement>('[aria-label="Search dropdown options"]')?.focus();
         }
       }),
@@ -71,65 +83,30 @@ export class WebDropdownController {
         },
         { capture: true },
       ),
-      platform.addEventListener(
-        window,
-        'keydown',
-        (event) => {
-          const key = event as KeyboardEvent;
-          if (key.key === 'Escape' && this.#panel) {
-            key.preventDefault();
-            key.stopPropagation();
-            this.#close(true);
-            return;
-          }
-          if (this.#panel && key.target instanceof Node && this.#panel.contains(key.target)) {
-            if (key.key === 'ArrowDown' || key.key === 'ArrowUp') {
-              const items = Array.from(this.#panel.querySelectorAll<HTMLButtonElement>('[role="option"]'));
-              if (items.length) {
-                const index = items.indexOf(document.activeElement as HTMLButtonElement);
-                const next =
-                  index < 0
-                    ? key.key === 'ArrowDown'
-                      ? 0
-                      : items.length - 1
-                    : (index + (key.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-                key.preventDefault();
-                items[next]?.focus();
-              }
-            }
-            key.stopPropagation();
-            return;
-          }
-          if (
-            key.defaultPrevented ||
-            key.repeat ||
-            !this.#ownsFocus ||
-            key.key !== 'ArrowDown' ||
-            !key.altKey ||
-            key.ctrlKey ||
-            key.metaKey ||
-            key.shiftKey
-          )
-            return;
-          const target = key.target;
-          if (
-            target instanceof Element &&
-            target.closest('input,textarea,select,button,[contenteditable="true"]') &&
-            target.id !== 'searTextInput'
-          )
-            return;
-          const cell = this.#queries.run(GetActiveCell, undefined);
-          if (!cell) return;
-          const input = { row: cell[0], column: cell[1] };
-          if (!this.#queries.run(ReadDropdownCellQuery, input)) return;
-          key.preventDefault();
-          key.stopPropagation();
-          if (!this.#commit()) return;
-          this.#commands.run(OpenDropdownPickerCommand, input);
-        },
-        { capture: true },
-      ),
+      bindings.shortcut((key) => {
+        if (!this.#ownsFocus || key.repeat || key.key !== 'ArrowDown' || !key.altKey ||
+            key.ctrlKey || key.metaKey || key.shiftKey) return false;
+        const cell = this.#queries.run(GetActiveCell, undefined);
+        if (!cell) return false;
+        const input = { row: cell[0], column: cell[1] };
+        if (!this.#queries.run(ReadDropdownCellQuery, input)) return false;
+        if (this.#commit()) this.#commands.run(OpenDropdownPickerCommand, input);
+        return true;
+      }),
     );
+  }
+  #navigate(key: KeyboardEvent): void {
+    if (!this.#overlay.active || !this.#panel || key.defaultPrevented || key.isComposing ||
+        key.altKey || key.ctrlKey || key.metaKey || key.shiftKey ||
+        (key.key !== 'ArrowDown' && key.key !== 'ArrowUp')) return;
+    const items = Array.from(this.#panel.querySelectorAll<HTMLButtonElement>('[role="option"]'));
+    if (!items.length) return;
+    const index = items.indexOf(this.#panel.ownerDocument.activeElement as HTMLButtonElement);
+    const down = key.key === 'ArrowDown';
+    const next = index < 0 ? (down ? 0 : items.length - 1) : (index + (down ? 1 : -1) + items.length) % items.length;
+    key.preventDefault();
+    key.stopPropagation();
+    items[next].focus();
   }
   #commit(): boolean {
     if (this.#queries.has(IsCellEditingQuery) && this.#queries.run(IsCellEditingQuery, undefined)) {
@@ -248,27 +225,33 @@ export class WebDropdownController {
       this.#configure(state.ruleId);
     });
     action('Close dropdown options', () => this.#close(true));
+    this.#overlay.open(() => this.#remove(), () => this.#restoreFocus());
+    this.#controls.listen(panel, 'keydown', (key) => this.#navigate(key));
     document.body.append(panel);
     render();
-    search.focus();
+    if (this.#overlay.active) search.focus();
     this.#focusFrame = this.#platform.requestAnimationFrame(() => {
       this.#focusFrame = null;
-      if (this.#panel === panel && !panel.contains(document.activeElement)) search.focus();
+      if (this.#overlay.active && this.#panel === panel &&
+          (document.activeElement === document.body || document.activeElement?.id === 'searTextInput')) search.focus();
     });
   }
   #close(restoreFocus = false): void {
-    const wasOpen = this.#panel !== null;
+    this.#overlay.close(restoreFocus);
+  }
+  #remove(): void {
     if (this.#focusFrame !== null) this.#platform.cancelAnimationFrame(this.#focusFrame);
     this.#focusFrame = null;
     this.#controls.clear();
     this.#panel?.remove();
     this.#panel = null;
-    if (wasOpen && restoreFocus && !this.#disposed) {
-      if (this.#textInput) {
-        this.#textInput.startListener();
-        this.#ownsFocus = true;
-      } else this.#ownsFocus = focusWebSheetSurface(this.#surface);
-    }
+  }
+  #restoreFocus(): void {
+    if (this.#disposed) return;
+    if (this.#textInput) {
+      this.#textInput.startListener();
+      this.#ownsFocus = true;
+    } else this.#ownsFocus = focusWebSheetSurface(this.#surface);
   }
   /** Removes all scoped listeners and transient controls before editor teardown. */
   public destroy(): void {

@@ -1,3 +1,7 @@
+import { type PresentationCommandBus } from '@searsuite/sear-assembly-commands';
+import { type Platform } from '@searsuite/sear-foundation-platform';
+import { type OverlayPlugin } from '@searsuite/sear-render';
+import { WebMenuOverlay } from './WebMenuOverlay';
 import {
   BorderLinePaint,
   SheetBorderLineStyle,
@@ -35,50 +39,13 @@ const STYLE_LABELS: Readonly<Record<SheetBorderLineStyle, string>> = {
 };
 
 /** Border-only host popover; stroke choices remain local until a preset is applied. */
-export class WebCellBorderMenu {
-  #root: HTMLElement | null = null;
-  #anchor: HTMLElement | null = null;
+export class WebCellBorderPanel {
   #color = '#000000';
   #preset: SheetBorderPreset = SheetBorderPreset.All;
   #style: SheetBorderLineStyle = SheetBorderLineStyle.Thin;
-  readonly #handleOutside = (event: PointerEvent): void => {
-    if (!this.#root?.contains(event.target as Node) && !this.#anchor?.contains(event.target as Node)) this.close();
-  };
-  readonly #handleKey = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') {
-      const anchor = this.#anchor;
-      event.stopPropagation();
-      this.close();
-      anchor?.focus();
-    }
-  };
-
   /** Applies the last chosen border, or all borders with a thin black stroke initially. */
   public applyCurrent(apply: (preset: SheetBorderPreset, stroke: SheetBorderStroke) => void): void {
     apply(this.#preset, { color: this.#color, style: this.#style });
-    this.close();
-  }
-
-  /** Opens the border controls next to the toolbar button. */
-  public open(anchor: HTMLElement, apply: (preset: SheetBorderPreset, stroke: SheetBorderStroke) => void): void {
-    if (this.#root && this.#anchor === anchor) {
-      this.close();
-      return;
-    }
-    this.close();
-    this.#anchor = anchor;
-    const root = this.createPanel(anchor.ownerDocument, (preset, stroke) => {
-      apply(preset, stroke);
-      this.close();
-    });
-    this.#root = root;
-    document.body.appendChild(root);
-    const rect = anchor.getBoundingClientRect();
-    root.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - root.offsetWidth - 8))}px`;
-    root.style.top = `${Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - root.offsetHeight - 8))}px`;
-    document.addEventListener('pointerdown', this.#handleOutside);
-    document.addEventListener('keydown', this.#handleKey, true);
-    root.querySelector<HTMLButtonElement>('button')?.focus();
   }
 
   /** Builds the same controls for a host that owns the outer popover lifecycle. */
@@ -159,13 +126,37 @@ export class WebCellBorderMenu {
     return root;
   }
 
-  /** Removes acquired nodes and event listeners on close or toolbar teardown. */
+}
+
+/** A standalone Sheet border panel participates in the same overlay stack as other Sheet menus. */
+export class WebCellBorderMenu extends WebCellBorderPanel {
+  readonly #menu: WebMenuOverlay;
+
+  public constructor(platform: Platform, commands: PresentationCommandBus, overlays: OverlayPlugin) {
+    super();
+    this.#menu = new WebMenuOverlay('sheet.borderMenu', platform, commands, overlays);
+  }
+
+  public override applyCurrent(apply: (preset: SheetBorderPreset, stroke: SheetBorderStroke) => void): void {
+    super.applyCurrent(apply);
+    this.close();
+  }
+
+  public open(anchor: HTMLElement, apply: (preset: SheetBorderPreset, stroke: SheetBorderStroke) => void): void {
+    if (this.#menu.trigger === anchor) return this.close();
+    const panel = this.createPanel(anchor.ownerDocument, (preset, stroke) => {
+      apply(preset, stroke);
+      this.close();
+    });
+    this.#menu.open(panel, anchor);
+  }
+
   public close(): void {
-    this.#root?.remove();
-    this.#root = null;
-    this.#anchor = null;
-    document.removeEventListener('pointerdown', this.#handleOutside);
-    document.removeEventListener('keydown', this.#handleKey, true);
+    this.#menu.close();
+  }
+
+  public dispose(): void {
+    this.#menu.dispose();
   }
 }
 

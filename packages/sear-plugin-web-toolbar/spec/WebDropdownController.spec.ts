@@ -1,3 +1,4 @@
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import { SheetCommandBus, SheetQueryRegistry, LocalActionCommand } from '@searsuite/sear-assembly-commands';
 import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
@@ -78,9 +79,13 @@ function harness(textInput?: WebTextInput) {
   const button = document.createElement('button'),
     surface = document.createElement('div');
   document.body.append(button, surface);
-  const controller = new WebDropdownController(button, surface, platform, commands, queries, observations, configure, textInput);
+  const bindings = createWebToolbarBindings();
+  const controller = new WebDropdownController(
+    WebDropdownController.register(bindings), button, surface, platform, commands, queries, observations, configure, textInput,
+  );
   return {
     controller,
+    bindings,
     platform,
     commands,
     queries,
@@ -295,6 +300,63 @@ it('starts Up at the last option, keeps keyboard focus after multi-pick, and ret
     expect(document.activeElement).toBe(outside);
     expect(document.querySelector('[aria-label="Dropdown options"]')).toBeNull();
     outside.remove();
+  } finally {
+    h.cleanup();
+  }
+});
+
+
+it('routes Alt+Down to the last clicked editor and leaves native controls and released bindings alone', () => {
+  const first = harness();
+  const second = harness();
+  const press = (target: HTMLElement) => target.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }),
+  );
+  try {
+    first.setState({ ...first.getState(), inputMessage: 'First editor' });
+    second.setState({ ...second.getState(), inputMessage: 'Second editor' });
+    first.surface.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(press(first.surface)).toBe(false);
+    const firstPanel = document.querySelector<HTMLElement>('[aria-label="Dropdown options"]')!;
+    expect(firstPanel.textContent).toContain('First editor');
+    const search = firstPanel.querySelector('input')!;
+    expect(press(search)).toBe(true);
+    expect(document.activeElement).toBe(search);
+    second.surface.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(firstPanel.isConnected).toBe(false);
+    const select = document.createElement('select');
+    second.surface.append(select);
+    expect(press(select)).toBe(true);
+    expect(press(second.surface)).toBe(false);
+    const panels = document.querySelectorAll<HTMLElement>('[aria-label="Dropdown options"]');
+    expect(panels).toHaveLength(1);
+    expect(panels[0].textContent).toContain('Second editor');
+    second.controller.destroy();
+    expect(panels[0].isConnected).toBe(false);
+    expect(press(second.surface)).toBe(true);
+  } finally {
+    second.cleanup();
+    first.cleanup();
+  }
+});
+
+it('cancels the top panel first and restores the dropdown search focus before the grid', () => {
+  const h = harness();
+  const nested = h.bindings.panel('test.dropdown.detail');
+  try {
+    h.controller.open({ row: 0, column: 0 });
+    const search = document.querySelector<HTMLInputElement>('[aria-label="Search dropdown options"]')!;
+    const child = document.createElement('button');
+    document.body.append(child);
+    nested.open(() => child.remove(), () => search.focus());
+    child.focus();
+    key(child, 'Escape');
+    expect(child.isConnected).toBe(false);
+    expect(search.isConnected).toBe(true);
+    expect(document.activeElement).toBe(search);
+    key(search, 'Escape');
+    expect(search.isConnected).toBe(false);
+    expect(document.activeElement).toBe(h.surface);
   } finally {
     h.cleanup();
   }

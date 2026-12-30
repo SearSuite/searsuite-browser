@@ -1,6 +1,15 @@
 import { KeyboardKey } from "@searsuite/sear-foundation-keymap";
 
 import { WebKeyboardRouter } from "../../src";
+import { FocusPlugin, ShortcutPlugin } from '@searsuite/sear-render-input';
+
+function createRouter(target: EventTarget) {
+  const router = new WebKeyboardRouter(target);
+  const shortcuts = new ShortcutPlugin(new FocusPlugin(), router);
+  shortcuts.initialize();
+  router.stopListener();
+  return { router, shortcuts };
+}
 
 function dispatchKey(
   target: EventTarget,
@@ -16,12 +25,37 @@ function dispatchKey(
 }
 
 describe("WebKeyboardRouter", () => {
+  it("forwards held key releases once without consuming native keyup or unrelated blur", () => {
+    const target = document.createElement('div');
+    const input = document.createElement('input');
+    target.append(input);
+    const { router, shortcuts } = createRouter(target);
+    const handle = jest.fn(() => true);
+    const release = jest.fn();
+    shortcuts.register({ key: 'held', priority: 1, handle, release });
+    router.startListener();
+    router.startListener();
+    const up = new KeyboardEvent('keyup', { bubbles: true, cancelable: true, key: ' ', code: 'Space' });
+    dispatchKey(target, { key: ' ', code: 'Space' });
+    input.dispatchEvent(up);
+    input.dispatchEvent(new Event('blur'));
+    expect(up.defaultPrevented).toBe(false);
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledWith({ key: ' ', code: 'Space', release: 'keyup' });
+    target.dispatchEvent(new Event('blur'));
+    expect(release).toHaveBeenLastCalledWith({ key: '', release: 'blur' });
+    shortcuts.dispose();
+    target.dispatchEvent(up);
+    target.dispatchEvent(new Event('blur'));
+    expect(release).toHaveBeenCalledTimes(2);
+  });
   it("DOC-016 routes Shift Enter to an optional text line-break owner while preserving Sheet Enter", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onEnter = jest.fn(),
       onTextLineBreak = jest.fn();
-    router.subscribe({ onEnter, onTextLineBreak });
+    shortcuts.bind(Symbol('feature'), 10, { onEnter, onTextLineBreak });
     router.startListener();
     try {
       dispatchKey(target, { key: "Enter", shiftKey: true });
@@ -37,19 +71,19 @@ describe("WebKeyboardRouter", () => {
     "DOC-020 leaves unbound Tab to native focus traversal (reverse %s)",
     (shiftKey) => {
       const target = document.createElement("div");
-      const router = new WebKeyboardRouter(target);
+      const { router, shortcuts } = createRouter(target);
       router.startListener();
       try {
         expect(
           dispatchKey(target, { key: "Tab", shiftKey }).defaultPrevented
         ).toBe(false);
         const onTab = jest.fn();
-        router.subscribe({ onTab });
+        shortcuts.bind('tab', 10, { onTab });
         expect(
           dispatchKey(target, { key: "Tab", shiftKey }).defaultPrevented
         ).toBe(true);
         expect(onTab).toHaveBeenCalledWith(shiftKey);
-        router.subscribe({ onTab: () => false });
+        shortcuts.bind('tab', 10, { onTab: () => false });
         expect(dispatchKey(target, { key: "Tab", shiftKey }).defaultPrevented).toBe(false);
       } finally {
         router.stopListener();
@@ -58,7 +92,7 @@ describe("WebKeyboardRouter", () => {
   );
   it("DOC-040 leaves Shift+Space as printable text unless row selection is installed", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     router.startListener();
     try {
       expect(
@@ -66,7 +100,7 @@ describe("WebKeyboardRouter", () => {
           .defaultPrevented
       ).toBe(false);
       const onSelectRow = jest.fn();
-      router.subscribe({ onSelectRow });
+      shortcuts.bind(Symbol('feature'), 10, { onSelectRow });
       expect(
         dispatchKey(target, { key: " ", code: "Space", shiftKey: true })
           .defaultPrevented
@@ -79,22 +113,24 @@ describe("WebKeyboardRouter", () => {
 
   it("R2-010 treats End as a one-shot data-boundary modifier for the next arrow", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onArrowDown = jest.fn();
-    router.subscribe({ onArrowDown });
+    shortcuts.bind('feature', 10, { onArrowDown });
     router.startListener();
     try {
+      expect(dispatchKey(target, { key: "End" }).defaultPrevented).toBe(false);
+      shortcuts.bind('feature', 10, { onArrowDown, onEnd: jest.fn() });
       expect(dispatchKey(target, { key: "End" }).defaultPrevented).toBe(true);
       dispatchKey(target, { key: KeyboardKey.ArrowDown });
       dispatchKey(target, { key: KeyboardKey.ArrowDown });
       expect(onArrowDown.mock.calls).toEqual([
-        [false, true],
-        [false, false],
+        [false, true, false],
+        [false, false, false],
       ]);
       dispatchKey(target, { key: "End" });
       dispatchKey(target, { key: "Enter" });
       dispatchKey(target, { key: KeyboardKey.ArrowDown });
-      expect(onArrowDown).toHaveBeenLastCalledWith(false, false);
+      expect(onArrowDown).toHaveBeenLastCalledWith(false, false, false);
     } finally {
       router.stopListener();
     }
@@ -102,10 +138,10 @@ describe("WebKeyboardRouter", () => {
 
   it("keeps End followed by an arrow as text navigation while editing", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onLineEnd = jest.fn();
     const onArrowLeft = jest.fn();
-    router.subscribe({ onLineEnd, onArrowLeft });
+    shortcuts.bind(Symbol('feature'), 10, { onLineEnd, onArrowLeft });
     router.startListener();
     try {
       dispatchKey(target, { key: "End" });
@@ -120,10 +156,10 @@ describe("WebKeyboardRouter", () => {
   it("BUG-910 routes static date and time shortcuts from the grid", () => {
     const target = document.createElement("div");
     document.body.append(target);
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onInsertCurrentDate = jest.fn(() => true);
     const onInsertCurrentTime = jest.fn(() => true);
-    router.subscribe({ onInsertCurrentDate, onInsertCurrentTime });
+    shortcuts.bind(Symbol('feature'), 10, { onInsertCurrentDate, onInsertCurrentTime });
     router.startListener();
     try {
       expect(
@@ -148,9 +184,9 @@ describe("WebKeyboardRouter", () => {
 
   it("BUGS-62 routes Ctrl Shift semicolon as time and preserves native text input", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onInsertCurrentTime = jest.fn(() => true);
-    router.subscribe({ onInsertCurrentTime });
+    shortcuts.bind(Symbol('feature'), 10, { onInsertCurrentTime });
     router.startListener();
     try {
       expect(dispatchKey(target, { key: ":", code: "Semicolon", ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
@@ -164,10 +200,10 @@ describe("WebKeyboardRouter", () => {
   it("BUG-894 routes fill shortcuts only from the grid", () => {
     const target = document.createElement("div");
     document.body.append(target);
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onFillDown = jest.fn();
     const onFillRight = jest.fn();
-    router.subscribe({ onFillDown, onFillRight });
+    shortcuts.bind(Symbol('feature'), 10, { onFillDown, onFillRight });
     router.startListener();
     try {
       expect(
@@ -195,9 +231,9 @@ describe("WebKeyboardRouter", () => {
 
   it("BUG-911 routes Control+Quote to copy the formula above", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onCopyFormulaAbove = jest.fn();
-    router.subscribe({ onCopyFormulaAbove });
+    shortcuts.bind(Symbol('feature'), 10, { onCopyFormulaAbove });
     router.startListener();
     try {
       expect(
@@ -227,11 +263,11 @@ describe("WebKeyboardRouter", () => {
 
   it("restores grid undo after an editing handler is released", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const gridUndo = jest.fn();
     const editUndo = jest.fn();
-    router.subscribe({ onUndo: gridUndo });
-    const disposeEdit = router.subscribe({ onUndo: editUndo });
+    shortcuts.bind(Symbol('feature'), 10, { onUndo: gridUndo });
+    const disposeEdit = shortcuts.bind(Symbol('feature'), 10, { onUndo: editUndo });
     router.startListener();
     dispatchKey(target, { key: "z", metaKey: true });
     expect(editUndo).toHaveBeenCalledTimes(1);
@@ -244,9 +280,9 @@ describe("WebKeyboardRouter", () => {
 
   it("routes F4 as a reference action only while editing", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onToggleReference = jest.fn();
-    router.subscribe({ onToggleReference });
+    shortcuts.bind(Symbol('feature'), 10, { onToggleReference });
     router.startListener();
     expect(
       dispatchKey(target, { key: KeyboardKey.ToggleReference }).defaultPrevented
@@ -261,11 +297,11 @@ describe("WebKeyboardRouter", () => {
 
   it("routes editor actions only while listening and prevents their browser defaults", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onDelete = jest.fn();
     const onEnter = jest.fn();
     const onArrowLeft = jest.fn();
-    router.subscribe({ onDelete, onEnter, onArrowLeft });
+    shortcuts.bind(Symbol('feature'), 10, { onDelete, onEnter, onArrowLeft });
 
     dispatchKey(target, { key: KeyboardKey.Delete });
     expect(onDelete).not.toHaveBeenCalled();
@@ -293,10 +329,10 @@ describe("WebKeyboardRouter", () => {
 
   it("routes F2 and preserves the Shift modifier on Enter", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onEdit = jest.fn();
     const onEnter = jest.fn();
-    router.subscribe({ onEdit, onEnter });
+    shortcuts.bind(Symbol('feature'), 10, { onEdit, onEnter });
     router.startListener();
     expect(dispatchKey(target, { key: "F2" }).defaultPrevented).toBe(true);
     expect(
@@ -310,13 +346,13 @@ describe("WebKeyboardRouter", () => {
 
   it("routes Home and row/column selection shortcuts", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onHome = jest.fn();
     const onEnd = jest.fn();
     const onPage = jest.fn();
     const onSelectRow = jest.fn();
     const onSelectColumn = jest.fn();
-    router.subscribe({ onHome, onEnd, onPage, onSelectRow, onSelectColumn });
+    shortcuts.bind(Symbol('feature'), 10, { onHome, onEnd, onPage, onSelectRow, onSelectColumn });
     router.startListener();
     dispatchKey(target, { key: KeyboardKey.Home });
     dispatchKey(target, { key: KeyboardKey.Home, ctrlKey: true });
@@ -349,7 +385,7 @@ describe("WebKeyboardRouter", () => {
 
   it("routes zoom, selection, and bold shortcuts", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onZoomIn = jest.fn();
     const onZoomOut = jest.fn();
     const onZoomReset = jest.fn();
@@ -358,7 +394,7 @@ describe("WebKeyboardRouter", () => {
     const onToggleItalic = jest.fn();
     const onToggleUnderline = jest.fn();
     const onToggleStrikethrough = jest.fn();
-    router.subscribe({
+    shortcuts.bind(Symbol('feature'), 10, {
       onZoomIn,
       onZoomOut,
       onZoomReset,
@@ -415,11 +451,11 @@ describe("WebKeyboardRouter", () => {
 
   it("routes primary minus to cell deletion when a sheet handler is installed", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onDeleteCells = jest.fn();
     const onZoomOut = jest.fn();
-    router.subscribe({ onZoomOut });
-    const disposeDelete = router.subscribe({ onDeleteCells });
+    shortcuts.bind(Symbol('feature'), 10, { onZoomOut });
+    const disposeDelete = shortcuts.bind(Symbol('feature'), 10, { onDeleteCells });
     router.startListener();
 
     expect(
@@ -436,10 +472,10 @@ describe("WebKeyboardRouter", () => {
 
   it("routes undo and redo shortcuts through semantic handlers", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onUndo = jest.fn();
     const onRedo = jest.fn();
-    router.subscribe({ onUndo, onRedo });
+    shortcuts.bind(Symbol('feature'), 10, { onUndo, onRedo });
     router.startListener();
 
     const undo = dispatchKey(target, { key: "Z", ctrlKey: true });
@@ -468,14 +504,14 @@ describe("WebKeyboardRouter", () => {
 
   it("routes soft enter, escape, and arrow keys properly", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onEscape = jest.fn();
     const onSoftEnter = jest.fn();
     const onArrowRight = jest.fn();
     const onArrowUp = jest.fn();
     const onArrowDown = jest.fn();
 
-    router.subscribe({
+    shortcuts.bind(Symbol('feature'), 10, {
       onEscape,
       onSoftEnter,
       onArrowRight,
@@ -502,14 +538,14 @@ describe("WebKeyboardRouter", () => {
       shiftKey: false,
       metaKey: false,
     });
-    expect(onArrowUp).toHaveBeenCalledWith(false, false);
+    expect(onArrowUp).toHaveBeenCalledWith(false, false, false);
 
     dispatchKey(target, {
       key: KeyboardKey.ArrowDown,
       shiftKey: true,
       metaKey: false,
     });
-    expect(onArrowDown).toHaveBeenCalledWith(true, false);
+    expect(onArrowDown).toHaveBeenCalledWith(true, false, false);
     // Ignore when composing
     const composingEvent = dispatchKey(target, {
       key: KeyboardKey.ArrowRight,
@@ -520,12 +556,12 @@ describe("WebKeyboardRouter", () => {
 
   it("routes clipboard shortcuts and Tab navigation", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
     const onCopy = jest.fn();
     const onCut = jest.fn();
     const onPaste = jest.fn();
     const onTab = jest.fn();
-    router.subscribe({ onCopy, onCut, onPaste, onTab });
+    shortcuts.bind(Symbol('feature'), 10, { onCopy, onCut, onPaste, onTab });
     router.startListener();
 
     const copy = dispatchKey(target, { key: "c", ctrlKey: true });
@@ -545,13 +581,19 @@ describe("WebKeyboardRouter", () => {
 
   it("handles duplicate startListener calls, optional subscribers, and composing state returns", () => {
     const target = document.createElement("div");
-    const router = new WebKeyboardRouter(target);
+    const { router, shortcuts } = createRouter(target);
 
     // Call startListener twice to cover `if (this.isListening) return;`
     router.startListener();
     router.startListener();
 
-    // Dispatch events without subscribers to cover `this.onZoomIn?.()` etc.
+    // Native defaults must survive when this surface has no binding for the key.
+    for (const key of ['ArrowUp', 'F4', 'Enter', 'Tab', 'Escape']) {
+      expect(dispatchKey(target, { key }).defaultPrevented).toBe(false);
+    }
+    for (const key of ['b', 'z', 'c', 'r', 'a', '0']) {
+      expect(dispatchKey(target, { key, ctrlKey: true }).defaultPrevented).toBe(false);
+    }
     dispatchKey(target, { key: KeyboardKey.Plus, ctrlKey: true });
     dispatchKey(target, { key: KeyboardKey.Equal, ctrlKey: true });
     dispatchKey(target, { key: KeyboardKey.Minus, ctrlKey: true });
@@ -588,13 +630,13 @@ describe("WebKeyboardRouter", () => {
 it("leaves native host inputs and prevented keys alone while retaining the editor input route", () => {
   const target = document.createElement("div");
   document.body.append(target);
-  const router = new WebKeyboardRouter(target);
+  const { router, shortcuts } = createRouter(target);
   const onDelete = jest.fn(),
     onEscape = jest.fn(),
     onSelectAll = jest.fn();
   const onTab = jest.fn();
   const onEnter = jest.fn();
-  router.subscribe({ onDelete, onEscape, onSelectAll, onTab, onEnter });
+  shortcuts.bind(Symbol('feature'), 10, { onDelete, onEscape, onSelectAll, onTab, onEnter });
   router.startListener();
   try {
     for (const tag of ["input", "textarea", "select", "button", "div"]) {
@@ -659,8 +701,8 @@ it("BUG-122 leaves Tab in a modal select while retaining grid Tab after the dial
   dialog.append(kind, condition);
   target.append(dialog);
   const onTab = jest.fn();
-  const router = new WebKeyboardRouter(target);
-  router.subscribe({ onTab });
+  const { router, shortcuts } = createRouter(target);
+  shortcuts.bind('tab', 10, { onTab });
   router.startListener();
   try {
     kind.focus();
@@ -681,11 +723,11 @@ it("routes an unhandled host Escape only while its subscriber is active", () => 
   document.body.append(target);
   const button = document.createElement("button");
   target.append(button);
-  const router = new WebKeyboardRouter(target);
+  const { router, shortcuts } = createRouter(target);
   const onGridEscape = jest.fn();
   const onUnhandledEscape = jest.fn(() => true);
-  router.subscribe({ onEscape: onGridEscape });
-  const dispose = router.subscribe({ onUnhandledEscape });
+  shortcuts.bind(Symbol('feature'), 10, { onEscape: onGridEscape });
+  const dispose = shortcuts.bind(Symbol('feature'), 10, { onUnhandledEscape });
   router.startListener();
   try {
     expect(
@@ -727,8 +769,8 @@ it("preserves native Escape when the editor has nothing to cancel", () => {
   dialog.append(button);
   target.append(dialog);
   document.body.append(target);
-  const router = new WebKeyboardRouter(target);
-  router.subscribe({ onEscape: () => false, onUnhandledEscape: () => false });
+  const { router, shortcuts } = createRouter(target);
+  shortcuts.bind(Symbol('feature'), 10, { onEscape: () => false, onUnhandledEscape: () => false });
   router.startListener();
   try {
     expect(

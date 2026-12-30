@@ -1,6 +1,9 @@
-import { CELL_BORDER_MENU_CSS, CELL_FILL_PALETTE_CSS, WebCellBorderMenu, createCellFillPalette } from '@searsuite/sear-plugin-web-toolbar';
+import { PluginKey } from '@searsuite/sear-assembly-plugin';
+import { Injectable } from '@searsuite/sear-foundation-di';
+import { CloseOverlayCommand, I18nPlugin, OpenOverlayCommand, OverlayPlugin } from '@searsuite/sear-render';
+import { CELL_BORDER_MENU_CSS, CELL_FILL_PALETTE_CSS, WebCellBorderPanel, createCellFillPalette } from '@searsuite/sear-plugin-web-toolbar';
 import { docActionPanelStyles, renderDocActionPanel, navigateDocActionPanel, positionDocActionPanel, registerDocActionControl } from './DocActionMenuPanel';
-import { CommandExecutionPhase } from "@searsuite/sear-assembly-commands";
+import { CommandExecutionPhase, PresentationCommandBus } from "@searsuite/sear-assembly-commands";
 import {
   ReadDocTableActionsQuery,
   FormatDocTableCellsCommand,
@@ -11,12 +14,13 @@ import {
 } from "@searsuite/sear-assembly-doc";
 import { DocTableCellFormatAttribute, DocTableSelectionMode } from "@searsuite/sear-domain-doc";
 import {
-  DocViewCapability,
+  DocView,
+  type DocViewRuntime,
+  type DocViewRuntimeContext,
   DocVirtualLayoutObservation,
   FocusDocCommand,
   ReadDocTableActionBoundsQuery,
   ReadRenderedDocTableCellAlignmentQuery,
-  type DocEditor,
 } from "@searsuite/sear-assembly-setup";
 
 const triggerWidth = 22;
@@ -51,9 +55,12 @@ ${docActionPanelStyles}
 `;
 
 /** Optional Web host control for the actions contributed by the Doc table plugin. */
-export class WebDocTableMenu {
-  readonly #editor: DocEditor;
-  readonly #tableBlockActions: boolean;
+@Injectable()
+export class WebDocTableMenu extends DocView {
+  public static readonly symbol = Symbol.for('WebDocTableMenu');
+  #editor!: DocViewRuntime;
+  #presentation!: PresentationCommandBus;
+  #i18n!: I18nPlugin;
   #root: HTMLElement | undefined;
   #trigger: HTMLButtonElement | undefined;
   #panel: HTMLElement | undefined;
@@ -62,36 +69,59 @@ export class WebDocTableMenu {
   #last: DocTableActionSelection | null = null;
   #frame: number | undefined;
   #pointerDown = false;
-  readonly #border = new WebCellBorderMenu();
+  readonly #border = new WebCellBorderPanel();
   readonly #disposers: (() => void)[] = [];
 
-  /** Creates an optional host menu for the supplied assembled Doc editor. */
-  public constructor(editor: DocEditor, options: { readonly tableBlockActions?: boolean } = {}) {
-    this.#editor = editor;
-    this.#tableBlockActions = options.tableBlockActions ?? false;
+  public constructor() {
+    super(new PluginKey('WebDocTableMenu'));
   }
 
-  /** Mounts the menu onto the editor surface and subscribes to selection and layout changes. */
-  public mount(): void {
-    this.destroy();
-    const { queries, commands, observations, services } = this.#editor;
-    const view = services.get(DocViewCapability.Render)?.context.getRoot();
+  /** Mounts one menu in the editor's presentation and owns its native listeners. */
+  public start({ container, runtime }: DocViewRuntimeContext): void {
+    this.#editor = runtime;
+    const { queries, commands, observations } = runtime;
+    const view = runtime.render.context.getRoot();
     if (
-      !(view instanceof Element) ||
+      typeof Element === 'undefined' || !(view instanceof Element) ||
       !queries.has(ReadDocTableActionsQuery) ||
       !queries.has(ReadDocTableActionBoundsQuery)
     )
       return;
+    this.#presentation = container.resolve(PresentationCommandBus.symbol);
+    this.#i18n = container.resolve(I18nPlugin.symbol);
+    const overlays = container.resolve<OverlayPlugin>(OverlayPlugin.symbol);
+    this.#disposers.push(
+      overlays.register({
+        key: this.key.key, priority: 100,
+        onClose: () => {
+          if (this.#panel) this.#panel.hidden = true;
+          this.#trigger?.setAttribute('aria-expanded', 'false');
+        },
+        restoreFocus: () => this.#focusEditor(),
+      }),
+      this.#i18n.register({ key: this.key.key, priority: 0, messages: {
+        en: {
+          'doc.table.actions': 'Table actions', 'doc.table.rowActions': 'Row actions',
+          'doc.table.columnActions': 'Column actions', 'doc.table.cellActions': 'Cell actions',
+        },
+        zh: {
+          'doc.table.actions': '表格操作', 'doc.table.rowActions': '行操作',
+          'doc.table.columnActions': '列操作', 'doc.table.cellActions': '单元格操作',
+        },
+      } }),
+    );
     this.#view = view;
     const document = view.ownerDocument;
     const root = document.createElement("div");
     root.className = "sear-doc-table-menu";
     root.hidden = true;
-    root.innerHTML = `<button type="button" class="sear-doc-table-menu-trigger" aria-label="Table actions" title="Table actions" aria-haspopup="menu" aria-expanded="false">
+    root.innerHTML = `<button type="button" class="sear-doc-table-menu-trigger" aria-haspopup="menu" aria-expanded="false">
       <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m3 4.5 3 3 3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button><div class="sear-doc-table-menu-panel sear-doc-action-panel" role="menu" aria-label="Cell actions" hidden></div>`;
+    </button><div class="sear-doc-table-menu-panel sear-doc-action-panel" role="menu" hidden></div>`;
     this.#root = root;
     this.#trigger = root.querySelector("button")!;
+    this.#trigger.title = this.#i18n.text('doc.table.actions');
+    this.#trigger.setAttribute('aria-label', this.#trigger.title);
     this.#panel = root.querySelector<HTMLElement>('[role="menu"]')!;
     const style = document.createElement("style");
     style.textContent = styles;
@@ -113,7 +143,6 @@ export class WebDocTableMenu {
     document.addEventListener("pointerdown", this.#onPointerDown, true);
     document.addEventListener("pointerup", this.#onPointerUp, true);
     document.addEventListener("pointercancel", this.#onPointerUp, true);
-    window.addEventListener("keydown", this.#onEscape, true);
     window.addEventListener("resize", this.#schedule);
     window.addEventListener("scroll", this.#schedule, true);
     this.#disposers.push(
@@ -122,7 +151,6 @@ export class WebDocTableMenu {
       () => document.removeEventListener("pointerup", this.#onPointerUp, true),
       () =>
         document.removeEventListener("pointercancel", this.#onPointerUp, true),
-      () => window.removeEventListener("keydown", this.#onEscape, true),
       () => window.removeEventListener("resize", this.#schedule),
       () => window.removeEventListener("scroll", this.#schedule, true),
       commands.subscribe((event) => {
@@ -151,14 +179,6 @@ export class WebDocTableMenu {
   #onPointerUp = (): void => {
     this.#pointerDown = false;
     this.#schedule();
-  };
-
-  #onEscape = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || this.#panel?.hidden !== false) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    this.#close();
-    this.#focusEditor();
   };
 
   #onKeyDown = (event: KeyboardEvent): void => {
@@ -227,10 +247,11 @@ export class WebDocTableMenu {
   #open(focus = false): void {
     if (!this.#last || !this.#panel || !this.#trigger) return;
     const mode = this.#last.selection.mode;
-    const label = mode === DocTableSelectionMode.Rows ? "Row actions" : mode === DocTableSelectionMode.Columns ? "Column actions" : "Cell actions";
+    const label = this.#i18n.text(mode === DocTableSelectionMode.Rows ? 'doc.table.rowActions'
+      : mode === DocTableSelectionMode.Columns ? 'doc.table.columnActions' : 'doc.table.cellActions');
     const commands = this.#editor.commands.getRegisteredCommands();
     const actions = this.#last.actions.filter((action) =>
-      (!action.wholeTable || this.#tableBlockActions) && commands.some((entry) => entry.id === action.commandId));
+      commands.some((entry) => entry.id === action.commandId));
     const formatting = this.#last.selection.mode === DocTableSelectionMode.Cells &&
       this.#editor.queries.has(ReadRenderedDocTableCellAlignmentQuery) && this.#editor.commands.has(FormatDocTableCellsCommand);
     delete this.#panel.dataset['format'];
@@ -252,6 +273,7 @@ export class WebDocTableMenu {
       this.#focusEditor();
       this.#schedule();
     });
+    this.#presentation.run(OpenOverlayCommand, this.key.key);
     this.#panel.hidden = false;
     this.#trigger.setAttribute("aria-expanded", "true");
     this.#positionPanel();
@@ -302,18 +324,11 @@ export class WebDocTableMenu {
   #positionPanel(): void {
     if (this.#panel?.hidden !== false || !this.#trigger) return;
     const anchor = this.#trigger.getBoundingClientRect();
-    const view = this.#panel.ownerDocument.defaultView!;
-    if (this.#panel.dataset['format'] === 'true' && anchor.right + this.#panel.offsetWidth + 14 <= view.innerWidth) {
-      this.#panel.style.left = `${anchor.right + 6}px`;
-      this.#panel.style.top = `${Math.max(8, Math.min(anchor.top, view.innerHeight - this.#panel.offsetHeight - 8))}px`;
-      return;
-    }
-    positionDocActionPanel(this.#panel, anchor);
+    positionDocActionPanel(this.#panel, anchor, anchor.left, this.#panel.dataset['format'] === 'true');
   }
 
   #close(): void {
-    if (this.#panel) this.#panel.hidden = true;
-    this.#trigger?.setAttribute("aria-expanded", "false");
+    if (this.#panel?.hidden === false) this.#presentation.run(CloseOverlayCommand, { key: this.key.key });
   }
 
   #focusEditor(): void {
@@ -322,10 +337,11 @@ export class WebDocTableMenu {
   }
 
   /** Disposes listeners, pending animation work and menu DOM elements. */
-  public destroy(): void {
+  public destroyView(): void {
+    this.assertRuntimeWriteAllowed();
     if (this.#frame !== undefined) cancelAnimationFrame(this.#frame);
     this.#frame = undefined;
-    this.#disposers.splice(0).forEach((dispose) => dispose());
+    this.#disposers.splice(0).reverse().forEach((dispose) => dispose());
     this.#root?.remove();
     this.#style?.remove();
     this.#root = undefined;

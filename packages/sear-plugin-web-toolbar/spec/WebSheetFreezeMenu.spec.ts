@@ -1,3 +1,5 @@
+import { createWebToolbarPresentation } from './createWebToolbarPresentation';
+import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { FixedRowMatrix, SetSheetRowsFixedCommand } from '@searsuite/sear-plugin-fixed-row';
 import { SetSheetFreezeCommand } from '@searsuite/sear-plugin-freeze';
 import { WebSheetFreezeMenu } from '../src/web/WebSheetFreezeMenu';
@@ -8,7 +10,8 @@ describe('WebSheetFreezeMenu', () => {
 
   it('shows selection-relative freeze choices and dispatches a complete replacement state', () => {
     const run = jest.fn();
-    const menu = new WebSheetFreezeMenu({ addEventListener: () => () => void 0 } as never);
+    const [presentation, overlays] = createWebToolbarPresentation();
+    const menu = new WebSheetFreezeMenu(new WebPlatform(), presentation, overlays);
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
     menu.open(anchor, { anchor: [2, 1], focus: [2, 1] }, { rows: 0, columns: 0 }, null,
@@ -25,7 +28,8 @@ describe('WebSheetFreezeMenu', () => {
 
   it('BUG-523 preserves the other freeze axis when setting rows or columns', () => {
     const run = jest.fn();
-    const menu = new WebSheetFreezeMenu({ addEventListener: () => () => void 0 } as never);
+    const [presentation, overlays] = createWebToolbarPresentation();
+    const menu = new WebSheetFreezeMenu(new WebPlatform(), presentation, overlays);
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
     const selection = { anchor: [2, 1] as const, focus: [2, 1] as const };
@@ -48,7 +52,8 @@ describe('WebSheetFreezeMenu', () => {
     const viewportHeight = window.innerHeight;
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 180 });
     const menuHeight = jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(164);
-    const menu = new WebSheetFreezeMenu({ addEventListener: () => () => void 0 } as never);
+    const [presentation, overlays] = createWebToolbarPresentation();
+    const menu = new WebSheetFreezeMenu(new WebPlatform(), presentation, overlays);
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
     try {
@@ -69,7 +74,8 @@ describe('WebSheetFreezeMenu', () => {
 
   it('fixes and unfixes the selected row range independently of freeze', () => {
     const run = jest.fn();
-    const menu = new WebSheetFreezeMenu({ addEventListener: () => () => void 0 } as never);
+    const [presentation, overlays] = createWebToolbarPresentation();
+    const menu = new WebSheetFreezeMenu(new WebPlatform(), presentation, overlays);
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
     const fixed = new FixedRowMatrix(void 0, [1, 20]);
@@ -83,7 +89,8 @@ describe('WebSheetFreezeMenu', () => {
   });
 
   it('BUG-451 limits whole-row and whole-column menus to their selected axis', () => {
-    const menu = new WebSheetFreezeMenu({ addEventListener: () => () => void 0 } as never);
+    const [presentation, overlays] = createWebToolbarPresentation();
+    const menu = new WebSheetFreezeMenu(new WebPlatform(), presentation, overlays);
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
     const commands = { has: () => true, run: jest.fn() } as never;
@@ -99,7 +106,8 @@ describe('WebSheetFreezeMenu', () => {
   });
 
   it('BUG-452 and BUG-482 explain and block freezing every row or column', () => {
-    const menu = new WebSheetFreezeMenu({ addEventListener: () => () => void 0 } as never);
+    const [presentation, overlays] = createWebToolbarPresentation();
+    const menu = new WebSheetFreezeMenu(new WebPlatform(), presentation, overlays);
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
     const run = jest.fn();
@@ -134,12 +142,8 @@ describe('WebSheetFreezeMenu', () => {
   });
 
   it('closes on outside pointer input or Escape while retaining clicks in the menu', () => {
-    const menu = new WebSheetFreezeMenu({
-      addEventListener(target: EventTarget, type: string, listener: EventListener) {
-        target.addEventListener(type, listener);
-        return () => target.removeEventListener(type, listener);
-      },
-    } as never);
+    const [presentation, overlays] = createWebToolbarPresentation();
+    const menu = new WebSheetFreezeMenu(new WebPlatform(), presentation, overlays);
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
     const open = () => menu.open(anchor, { anchor: [0, 0], focus: [0, 0] },
@@ -159,12 +163,8 @@ describe('WebSheetFreezeMenu', () => {
   });
 
   it('BUG-467 navigates enabled menu items without moving the sheet selection', () => {
-    const menu = new WebSheetFreezeMenu({
-      addEventListener(target: EventTarget, type: string, listener: EventListener) {
-        target.addEventListener(type, listener);
-        return () => target.removeEventListener(type, listener);
-      },
-    } as never);
+    const [presentation, overlays] = createWebToolbarPresentation();
+    const menu = new WebSheetFreezeMenu(new WebPlatform(), presentation, overlays);
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
     anchor.focus();

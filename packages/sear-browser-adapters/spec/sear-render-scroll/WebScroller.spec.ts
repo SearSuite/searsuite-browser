@@ -1,6 +1,6 @@
 import { type Platform } from '@searsuite/sear-foundation-platform';
-import { WebScroller } from '../../src';
-import { ScrollManager } from '@searsuite/sear-render-scroll';
+import { WebScroller, WebPlatform } from '../../src';
+import { ScrollManager, ScrollPlugin } from '@searsuite/sear-render-scroll';
 
 function createPlatform(): Platform & {
   nowValue: number;
@@ -65,7 +65,9 @@ function createPlatform(): Platform & {
 }
 
 function createWebScroller(target: HTMLElement, platform: Platform = createPlatform()): WebScroller {
-  return new WebScroller(target, platform);
+  const plugin = new ScrollPlugin(new WebPlatform());
+  plugin.initialize({ target });
+  return new WebScroller(target, platform, plugin);
 }
 
 function touchEvent(type: string, touches: ReadonlyArray<{ clientX: number; clientY: number }>): TouchEvent {
@@ -75,12 +77,60 @@ function touchEvent(type: string, touches: ReadonlyArray<{ clientX: number; clie
 }
 
 describe('WebScroller', () => {
+  it('reads the current viewport on each mount and leaves detached targets unmeasured', () => {
+    const element = document.createElement('canvas');
+    const scroller = createWebScroller(element);
+    expect(scroller.readViewportSize()).toBeUndefined();
+    Object.defineProperties(element, {
+      clientWidth: { value: 640 },
+      clientHeight: { value: 320, writable: true },
+    });
+    expect(scroller.readViewportSize()).toEqual({ width: 640, height: 320 });
+    Object.defineProperty(element, 'clientHeight', { value: 120 });
+    expect(scroller.readViewportSize()).toEqual({ width: 640, height: 120 });
+  });
+
   it('accepts a DOM target and exposes a publisher', () => {
     const element = document.createElement('div');
     const scroller = createWebScroller(element);
 
     expect(scroller.root).toBe(element);
     expect(scroller.getPublisher()).toBeInstanceOf(Function);
+  });
+
+  it.each([
+    [WheelEvent.DOM_DELTA_LINE, 16, 0],
+    [WheelEvent.DOM_DELTA_PAGE, 320, 0],
+    [WheelEvent.DOM_DELTA_PAGE, 0, 180],
+  ])('uses the receiving axis for wheel mode %i, expecting (%i, %i)', (deltaMode, x, y) => {
+    const element = document.createElement('canvas');
+    const manager = new ScrollManager(320, 180);
+    manager.setContentBoundary(1000, 1000);
+    const dispose = manager.addPublisher(createWebScroller(element).getPublisher());
+    const observe = jest.fn();
+    element.addEventListener('wheel', observe);
+    const wheel = new WheelEvent('wheel', { deltaMode, deltaX: x ? 1 : 0, deltaY: y ? 1 : 0, cancelable: true });
+    element.dispatchEvent(wheel);
+    expect(manager.getState()).toMatchObject({ x, y });
+    expect(observe).toHaveBeenCalledWith(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    dispose();
+  });
+
+  it('rolls back the wheel and touch listeners if a platform binding fails', () => {
+    const element = document.createElement('canvas');
+    const manager = new ScrollManager(320, 180);
+    const add = element.addEventListener.bind(element);
+    const remove = jest.spyOn(element, 'removeEventListener');
+    jest.spyOn(element, 'addEventListener').mockImplementation((type, listener, options) => {
+      if (type === 'touchmove') throw new Error('touch unavailable');
+      add(type, listener, options);
+    });
+    expect(() => manager.addPublisher(createWebScroller(element).getPublisher())).toThrow('touch unavailable');
+    expect(remove.mock.calls.map(([type]) => type)).toEqual(expect.arrayContaining(['touchstart', 'wheel']));
+    const wheel = new WheelEvent('wheel', { deltaY: 5, cancelable: true });
+    element.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(false);
   });
 
   it('locks a continuous trackpad gesture to its first dominant axis', () => {

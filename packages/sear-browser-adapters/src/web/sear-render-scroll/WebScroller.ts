@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@searsuite/sear-foundation-di';
 import { Platform } from '@searsuite/sear-foundation-platform';
-import { Scroller } from '@searsuite/sear-render-scroll';
+import { Scroller, ScrollPlugin, ScrollUnit, scrollUnitSize } from '@searsuite/sear-render-scroll';
 import { ScrollManagerState, ScrollManager } from '@searsuite/sear-render-scroll';
 import { RubberBandConfig, RubberBandController, RubberBandOffset, type RubberBandMotion } from '@searsuite/sear-render-scroll';
 import { ScrollAxisLock, ScrollAxisLockConfig } from '@searsuite/sear-render-scroll';
@@ -14,6 +14,7 @@ export class WebScroller extends Scroller {
   readonly #rubberBand: RubberBandMotion;
   readonly #wheelAxisLock = new ScrollAxisLock();
   readonly #touchAxisLock = new ScrollAxisLock();
+  readonly #scroll: ScrollPlugin;
   readonly #platform: Platform;
   #wheelEndTimer: number | null = null;
   #baseTranslate: string | null = null;
@@ -22,16 +23,27 @@ export class WebScroller extends Scroller {
   #touchPosition: { x: number; y: number } | null = null;
 
   /** Creates a WebScroller instance. */
-  constructor(@Inject(Scroller.ContainerSymbol) target: unknown, @Inject(Platform.symbol) platform: Platform) {
+  constructor(
+    @Inject(Scroller.ContainerSymbol) target: unknown,
+    @Inject(Platform.symbol) platform: Platform,
+    @Inject(ScrollPlugin.symbol) scroll: ScrollPlugin,
+  ) {
     super();
     this.#dom = target as HTMLElement;
     this.#platform = platform;
+    this.#scroll = scroll;
     this.#rubberBand = new RubberBandController(platform, this.#applyRubberBandOffset.bind(this));
   }
 
   /** The host element that owns the scroll surface. */
   public get root(): HTMLElement {
     return this.#dom;
+  }
+
+  /** Use the current logical size when a tab remounts on the same host. */
+  public readViewportSize(): { width: number; height: number } | undefined {
+    const { clientWidth: width, clientHeight: height } = this.#dom;
+    return width > 0 && height > 0 ? { width, height } : undefined;
   }
 
   /**
@@ -56,16 +68,24 @@ export class WebScroller extends Scroller {
       scrollStateInstance: ScrollManager,
       updateState: (newState: ScrollManagerState) => void,
     ) {
-      function handleDomScrollerWheel(event: WheelEvent): void {
-        event.preventDefault?.();
-
-        const delta = scroller.#wheelAxisLock.consume(-event.deltaX, -event.deltaY);
-        if (delta.x !== 0 || delta.y !== 0) {
-          scroller.#updateFromInput(scrollStateInstance, updateState, delta.x, delta.y, 'wheel');
-          scroller.#rubberBand.release(0);
-        }
-        scroller.#queueWheelGestureEnd();
-      }
+      const stopScroll = scroller.#scroll.register({
+        key: WebScroller.symbol,
+        priority: 0,
+        onScroll: (input) => {
+          const page = input.unit === ScrollUnit.Page ? scrollStateInstance.getShape() : undefined;
+          const axis = input.touch ? scroller.#touchAxisLock : scroller.#wheelAxisLock;
+          const delta = axis.consume(
+            -input.deltaX * scrollUnitSize(input.unit, 16, page?.[0] ?? 0),
+            -input.deltaY * scrollUnitSize(input.unit, 16, page?.[1] ?? 0),
+          );
+          if (delta.x !== 0 || delta.y !== 0) {
+            scroller.#updateFromInput(scrollStateInstance, updateState, delta.x, delta.y, input.touch ? 'touch' : 'wheel');
+            if (!input.touch) scroller.#rubberBand.release(0);
+          }
+          if (!input.touch) scroller.#queueWheelGestureEnd();
+          return true;
+        },
+      });
       function handleDomScrollerTouchStart(event: TouchEvent): void {
         const touch = event.touches[0];
         if (!touch) return;
@@ -78,32 +98,23 @@ export class WebScroller extends Scroller {
       function handleDomScrollerTouchMove(event: TouchEvent): void {
         const touch = event.touches[0];
         if (!touch || !scroller.#touchPosition) return;
-        event.preventDefault();
-        const delta = scroller.#touchAxisLock.consume(
-          touch.clientX - scroller.#touchPosition.x,
-          touch.clientY - scroller.#touchPosition.y,
-        );
+        const offset = scroller.#platform.readViewOffset(scroller.#dom);
+        const handled = scroller.#scroll.dispatch({
+          touch: true,
+          unit: ScrollUnit.Pixel,
+          position: { x: touch.clientX - offset.x, y: touch.clientY - offset.y },
+          deltaX: scroller.#touchPosition.x - touch.clientX,
+          deltaY: scroller.#touchPosition.y - touch.clientY,
+        });
         scroller.#touchPosition = { x: touch.clientX, y: touch.clientY };
-        if (delta.x !== 0 || delta.y !== 0) {
-          scroller.#updateFromInput(scrollStateInstance, updateState, delta.x, delta.y, 'touch');
-        }
+        if (handled) event.preventDefault();
       }
       function handleDomScrollerTouchEnd(): void {
         scroller.#touchPosition = null;
         scroller.#touchAxisLock.reset();
         scroller.#rubberBand.release(0, true);
       }
-      scroller.#dom.addEventListener('wheel', handleDomScrollerWheel, { passive: false });
-      scroller.#dom.addEventListener('touchstart', handleDomScrollerTouchStart, {
-        passive: true,
-      });
-      scroller.#dom.addEventListener('touchmove', handleDomScrollerTouchMove, {
-        passive: false,
-      });
-      scroller.#dom.addEventListener('touchend', handleDomScrollerTouchEnd);
-      scroller.#dom.addEventListener('touchcancel', handleDomScrollerTouchEnd);
-      return function removeDomScrollerListeners(): void {
-        scroller.#dom.removeEventListener('wheel', handleDomScrollerWheel);
+      function detach(): void {
         scroller.#dom.removeEventListener('touchstart', handleDomScrollerTouchStart);
         scroller.#dom.removeEventListener('touchmove', handleDomScrollerTouchMove);
         scroller.#dom.removeEventListener('touchend', handleDomScrollerTouchEnd);
@@ -111,8 +122,20 @@ export class WebScroller extends Scroller {
         scroller.#clearWheelGestureEnd();
         scroller.#wheelAxisLock.reset();
         scroller.#touchAxisLock.reset();
+        scroller.#touchPosition = null;
         scroller.#rubberBand.reset();
-      };
+        stopScroll();
+      }
+      try {
+        scroller.#dom.addEventListener('touchstart', handleDomScrollerTouchStart, { passive: true });
+        scroller.#dom.addEventListener('touchmove', handleDomScrollerTouchMove, { passive: false });
+        scroller.#dom.addEventListener('touchend', handleDomScrollerTouchEnd);
+        scroller.#dom.addEventListener('touchcancel', handleDomScrollerTouchEnd);
+        return detach;
+      } catch (error) {
+        detach();
+        throw error;
+      }
     };
   }
 

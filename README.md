@@ -36,7 +36,7 @@ Doc text dragging uses `DocTextDragPlugin` for reversible move/copy transactions
 | `sear-render-event-engine` | `WebEventRegistrar` | Event registration contract |
 | `sear-render-input` | `WebKeyboardRouter`, `WebPointerCapture`, `WebTextInput` | Input contracts and nonvisual implementations |
 | `sear-render-metrics` | `WebTextShaper` and browser text-shaping helpers | `TextShaper` contract and render-context-backed fallback |
-| `sear-render-scroll` | `WebScroller` | `Scroller`, logical scroll, axis lock and rubber-band calculation |
+| `sear-render-scroll` | `WebScroller`, `WebScrollGestureAdapter` | `ScrollPlugin`, logical scrolling, axis lock and rubber-band calculation |
 
 The three `sear-plugin-web-*` packages above live entirely in this repository. `searsuite` owns the Node platform and Fetch adapters plus the headless Sheet/Workbook assembly.
 

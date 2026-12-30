@@ -1,6 +1,6 @@
 import { type SheetCommandBus } from '@searsuite/sear-assembly-commands';
 import { SheetSortDirection, SortSheetRangeCommand } from '@searsuite/sear-plugin-sort';
-import { WebKeyboardRouter } from '@searsuite/sear-browser-adapters';
+import { createWebToolbarPresentation } from './createWebToolbarPresentation';
 import { WebSheetSortDialog } from '../src/web/WebSheetSortDialog';
 
 describe('WebSheetSortDialog', () => {
@@ -173,9 +173,8 @@ describe('WebSheetSortDialog', () => {
 
   it('BUG-484 keeps Tab in the sort dialog instead of routing it to the grid', () => {
     const onTab = jest.fn();
-    const router = new WebKeyboardRouter(document);
-    router.subscribe({ onTab });
-    router.startListener();
+    const [, , , shortcuts] = createWebToolbarPresentation();
+    const release = shortcuts.bind('test.tab', 10, { onTab });
     try {
       const dialog = new WebSheetSortDialog({ run: jest.fn() } as unknown as SheetCommandBus);
       dialog.open({ start: [19, 10], end: [21, 11] }, 11);
@@ -189,7 +188,7 @@ describe('WebSheetSortDialog', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
       expect(onTab).toHaveBeenCalledWith(false);
     } finally {
-      router.stopListener();
+      release();
     }
   });
 });

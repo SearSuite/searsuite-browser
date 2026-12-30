@@ -4,12 +4,7 @@ import { Injectable } from "@searsuite/sear-foundation-di";
 import { KeyboardKey } from "@searsuite/sear-foundation-keymap";
 import { TextInput } from "@searsuite/sear-render-input";
 import {
-  type TextInputHandlers,
-  type TextClipboardHandlers,
-} from "@searsuite/sear-render-input";
-import {
   TextInputKind,
-  type TextInputEvent,
   type TextClipboardData,
 } from "@searsuite/sear-domain-commands";
 
@@ -17,10 +12,8 @@ import {
  * Browser implementation of `TextInput`.
  *
  * Manages a hidden `<input>` element that receives IME composition events and
- * regular printable-character input.  All keyboard-shortcut / action-key
- * handling (arrows, Enter, Escape, Backspace, Ctrl+A) has been moved to
- * `WebKeyboardRouter` so that those shortcuts remain functional even when
- * browser focus shifts away from this element (e.g. after a canvas click).
+ * regular printable-character input. Keyboard shortcuts are routed by the
+ * presentation independently of this element's focus.
  *
  * The hidden input must still hold focus during active editing so that the OS
  * IME candidate window is anchored to it.  Call `refocus()` whenever a
@@ -49,16 +42,7 @@ export class WebTextInput extends TextInput {
   readonly #boundHandlePaste: EventListener;
   readonly #boundHandleCut: EventListener;
   readonly #boundHandleCopy: EventListener;
-  #clipboardHandlers: TextClipboardHandlers | null = null;
   #pasteRevision = 0;
-
-  // ─── Hooks wired by SheetCellEditorPlugin ─────────────────────────────────
-  /** Handles the input lifecycle event. */
-  public onTextInput?: (event: TextInputEvent) => void;
-  /** Handles the delete lifecycle event. */
-  public onDelete?: () => void;
-  public onCut?: () => string | null;
-  public onPaste?: (text: string) => boolean;
 
   /** Creates a WebTextInput instance. */
   constructor() {
@@ -98,28 +82,6 @@ export class WebTextInput extends TextInput {
     this.#hiddenInput.spellcheck = false;
 
     document.body.appendChild(this.#hiddenInput);
-  }
-
-  /** @inheritdoc */
-  public override subscribe(handlers: TextInputHandlers): void {
-    if (handlers.onTextInput !== void 0)
-      this.onTextInput = handlers.onTextInput;
-    if (handlers.onDelete !== void 0) this.onDelete = handlers.onDelete;
-    if (handlers.onCut !== void 0) this.onCut = handlers.onCut;
-    if (handlers.onPaste !== void 0) this.onPaste = handlers.onPaste;
-  }
-
-  /** Installs an independent native clipboard contribution for this input surface. */
-  public override subscribeClipboard(
-    handlers: TextClipboardHandlers
-  ): () => void {
-    const previous = this.#clipboardHandlers;
-    const registered = Object.freeze({ ...handlers });
-    this.#clipboardHandlers = registered;
-    return () => {
-      if (this.#clipboardHandlers === registered)
-        this.#clipboardHandlers = previous;
-    };
   }
 
   /** @inheritdoc */
@@ -221,7 +183,7 @@ export class WebTextInput extends TextInput {
     // After new text arrives, the caret is always at the end; selectionStart is
     // unreliable in some IMEs and may return 0.
     this.#composingOffset = text.length;
-    this.onTextInput?.({
+    this.textHandlers?.onTextInput?.({
       kind: TextInputKind.CompositionUpdate,
       text,
       caretOffset: this.#composingOffset,
@@ -260,7 +222,7 @@ export class WebTextInput extends TextInput {
 
     if (newOffset !== this.#composingOffset) {
       this.#composingOffset = newOffset;
-      this.onTextInput?.({
+      this.textHandlers?.onTextInput?.({
         kind: TextInputKind.CompositionUpdate,
         text: this.#composingText,
         caretOffset: newOffset,
@@ -275,12 +237,12 @@ export class WebTextInput extends TextInput {
     this.#composingOffset = 0;
     const text = event.data;
     if (this.#hiddenInput) this.#hiddenInput.value = "";
-    this.onTextInput?.({
+    this.textHandlers?.onTextInput?.({
       kind: TextInputKind.CompositionUpdate,
       text: "",
       caretOffset: 0,
     });
-    if (text) this.onTextInput?.({ kind: TextInputKind.Text, text });
+    if (text) this.textHandlers?.onTextInput?.({ kind: TextInputKind.Text, text });
     event.stopPropagation();
   }
 
@@ -289,15 +251,16 @@ export class WebTextInput extends TextInput {
     this.#pasteRevision++;
     const text = this.#hiddenInput?.value ?? "";
     if (this.#hiddenInput) this.#hiddenInput.value = "";
-    if (text) this.onTextInput?.({ kind: TextInputKind.Text, text });
+    if (text) this.textHandlers?.onTextInput?.({ kind: TextInputKind.Text, text });
     event.stopPropagation();
   }
 
   #handleCopy(event: ClipboardEvent): void {
-    if (!this.#clipboardHandlers?.onCopy) return;
+    if (!this.clipboardHandlers?.onCopy || this.clipboardHandlers.accepts?.('onCopy') === false) return;
+    const data = this.clipboardHandlers.onCopy();
+    if (!data) return;
     event.preventDefault();
-    const data = this.#clipboardHandlers.onCopy();
-    if (data) this.#writeClipboard(event, data);
+    this.#writeClipboard(event, data);
   }
 
   #writeClipboard(event: ClipboardEvent, data: TextClipboardData): boolean {
@@ -315,7 +278,8 @@ export class WebTextInput extends TextInput {
   }
 
   #handlePaste(event: ClipboardEvent): void {
-    if (this.#clipboardHandlers?.onPaste) {
+    if (this.clipboardHandlers?.accepts?.('onPaste') === false) return;
+    if (this.clipboardHandlers?.onPaste) {
       event.preventDefault();
       if (!event.clipboardData) return;
       const formats: Record<string, string> = {};
@@ -325,7 +289,7 @@ export class WebTextInput extends TextInput {
         formats["text/plain"] =
           event.clipboardData.getData("text/plain") ||
           event.clipboardData.getData("text");
-      const handlers = this.#clipboardHandlers;
+      const handlers = this.clipboardHandlers;
       const revision = ++this.#pasteRevision;
       const input = this.#hiddenInput;
       const request = event.isTrusted && Object.keys(formats).every((type) => type.startsWith("text/"))
@@ -333,7 +297,7 @@ export class WebTextInput extends TextInput {
       const clipboard = input?.ownerDocument.defaultView?.navigator.clipboard;
       if (request && !Object.hasOwn(formats, request.type) && clipboard?.read) {
         void readWebClipboardFormat(clipboard, request.type).then((data) => {
-          if (revision !== this.#pasteRevision || this.#clipboardHandlers !== handlers ||
+          if (revision !== this.#pasteRevision || this.clipboardHandlers !== handlers ||
               this.#hiddenInput !== input || input?.ownerDocument.activeElement !== input || !request.isCurrent()) return;
           if (data && data.formats["text/plain"] === formats["text/plain"])
             formats[request.type] = data.formats[request.type]!;
@@ -342,30 +306,15 @@ export class WebTextInput extends TextInput {
         return;
       }
       handlers.onPaste?.({ formats });
-      return;
     }
-    const text = event.clipboardData?.getData("text") || "";
-    if (text && !this.onPaste?.(text))
-      this.onTextInput?.({ kind: TextInputKind.Text, text });
-    event.preventDefault();
   }
 
   #handleCut(event: ClipboardEvent): void {
-    if (this.#clipboardHandlers?.onCut) {
-      event.preventDefault();
-      const plan = this.#clipboardHandlers.onCut();
-      if (plan) {
-        if (this.#writeClipboard(event, plan.data)) plan.commit();
-        else plan.cancel?.();
-      }
-      return;
-    }
-    const selectedText = this.onCut?.();
-    if (
-      selectedText &&
-      this.#writeClipboard(event, { formats: { "text/plain": selectedText } })
-    )
-      this.onDelete?.();
+    if (!this.clipboardHandlers?.onCut || this.clipboardHandlers.accepts?.('onCut') === false) return;
+    const plan = this.clipboardHandlers.onCut();
+    if (!plan) return;
     event.preventDefault();
+    if (this.#writeClipboard(event, plan.data)) plan.commit();
+    else plan.cancel?.();
   }
 }

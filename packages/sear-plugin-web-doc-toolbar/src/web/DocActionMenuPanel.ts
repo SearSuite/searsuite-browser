@@ -1,3 +1,4 @@
+import { placeOverlay } from '@searsuite/sear-render';
 /** Shared panel presentation for contextual Doc menus. */
 export const docActionPanelStyles = `.sear-doc-action-panel { position: fixed; width: 190px; box-sizing: border-box; border: 1px solid #e2e7ef; border-radius: 10px; background: #fff; box-shadow: 0 8px 28px #23304426, 0 2px 6px #2330440d; padding: 5px; pointer-events: auto; }
 .sear-doc-action-title { padding: 6px 9px 5px; color: #697587; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
@@ -52,13 +53,16 @@ export function navigateDocActionPanel(panel: HTMLElement, event: KeyboardEvent)
 }
 
 /** Anchors the menu within the native viewport, using the available side of its trigger. */
-export function positionDocActionPanel(panel: HTMLElement, trigger: DOMRect, left = trigger.left): void {
+export function positionDocActionPanel(panel: HTMLElement, trigger: DOMRect, left = trigger.left, preferRight = false): void {
   const view = panel.ownerDocument.defaultView!;
-  const { width, height } = panel.getBoundingClientRect();
-  const x = Math.min(left, view.innerWidth - width - 8);
-  const y = trigger.bottom + height + 6 > view.innerHeight ? trigger.top - height - 6 : trigger.bottom + 6;
-  panel.style.left = Math.max(8, x) + 'px';
-  panel.style.top = Math.max(8, y) + 'px';
+  const { x, y } = placeOverlay(
+    { x: left, y: trigger.top, width: trigger.width, height: trigger.height },
+    panel.getBoundingClientRect(),
+    { width: view.innerWidth, height: view.innerHeight },
+    { preferRight },
+  );
+  panel.style.left = String(x) + 'px';
+  panel.style.top = String(y) + 'px';
 }
 
 const controlSurfaces = new WeakMap<Element, Element>();

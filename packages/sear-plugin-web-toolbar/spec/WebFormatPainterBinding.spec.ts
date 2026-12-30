@@ -1,3 +1,5 @@
+import { registerWebFormatPainter } from '../src/web/WebFormatPainterBinding';
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import { IsCellEditingQuery, CommitCellEditCommand } from '@searsuite/sear-plugin-cell-editor';
 import { LocalActionCommand } from '@searsuite/sear-assembly-commands';
 import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
@@ -43,7 +45,7 @@ it('binds single use, continuous painting, Escape, drag completion and teardown'
   const button = document.createElement('button');
   const surface = document.createElement('div');
   document.body.append(button, surface);
-  const dispose = bindWebFormatPainter(button, surface, platform, bus, queries, observations);
+  const dispose = bindWebFormatPainter(registerWebFormatPainter(createWebToolbarBindings()), button, surface, platform, bus, queries, observations);
   const click = (detail = 1) => button.dispatchEvent(new MouseEvent('click', { detail }));
   click();
   expect(button.getAttribute('aria-pressed')).toBe('true');

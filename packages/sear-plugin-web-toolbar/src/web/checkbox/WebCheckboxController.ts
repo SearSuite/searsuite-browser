@@ -1,3 +1,4 @@
+import { type WebToolbarBindings, type WebToolbarPanel } from '../WebToolbarBindings';
 import { focusWebSheetSurface } from '../focusWebSheetSurface';
 import { WebControlEventScope } from '../WebControlEventScope';
 import {
@@ -21,6 +22,15 @@ import {
 } from '@searsuite/sear-plugin-checkbox';
 /** Disposed host panel and scoped Space binding for one Sheet toolbar. */
 export class WebCheckboxController {
+  /** Space toggles an existing checkbox while the grid owns input. */
+  public static register(bindings: WebToolbarBindings) {
+    return {
+      shortcut: bindings.shortcut('sheet.checkbox', 130),
+      panel: bindings.panel('sheet.checkbox'),
+    };
+  }
+
+  readonly #overlay: WebToolbarPanel;
   readonly #surface: unknown;
   readonly #platform: Platform;
   readonly #commands: SheetCommandBus;
@@ -34,6 +44,7 @@ export class WebCheckboxController {
   readonly #controls: WebControlEventScope;
   readonly #disposers: (() => void)[] = [];
   /** Binds host actions; every mutation is dispatched through the owning command bus. */ public constructor(
+    bindings: ReturnType<typeof WebCheckboxController.register>,
     button: HTMLButtonElement,
     surface: unknown,
     platform: Platform,
@@ -41,6 +52,7 @@ export class WebCheckboxController {
     queries: SheetQueryRegistry,
     openValidation?: () => void,
   ) {
+    this.#overlay = bindings.panel;
     this.#surface = surface;
     this.#platform = platform;
     this.#commands = commands;
@@ -62,44 +74,16 @@ export class WebCheckboxController {
         },
         { capture: true },
       ),
-      platform.addEventListener(
-        document,
-        'keydown',
-        (event) => {
-          const key = event as KeyboardEvent;
-          if (key.defaultPrevented) return;
-          if (key.key === 'Escape' && this.#panel) {
-            key.preventDefault();
-            this.#close(true);
-            return;
-          }
-          if (
-            !this.#ownsFocus ||
-            key.repeat ||
-            key.key !== ' ' ||
-            key.ctrlKey ||
-            key.metaKey ||
-            key.altKey ||
-            key.shiftKey
-          )
-            return;
-          const target = key.target;
-          if (
-            target instanceof Element &&
-            target.closest('input,textarea,select,button,[contenteditable="true"]') &&
-            target.id !== 'searTextInput'
-          )
-            return;
-          if (this.#queries.has(IsCellEditingQuery) && this.#queries.run(IsCellEditingQuery, undefined)) return;
-          if (this.#selectionCount() > 1) return;
-          const range = this.#selection();
-          if (!range || !this.#queries.run(ReadCheckboxRangeQuery, range).count) return;
-          key.preventDefault();
-          key.stopPropagation();
-          this.#commands.run(ToggleCheckboxesCommand, range);
-        },
-        { capture: true },
-      ),
+      bindings.shortcut((key) => {
+        if (!this.#ownsFocus || key.repeat || key.key !== ' ' || key.ctrlKey || key.metaKey ||
+            key.altKey || key.shiftKey) return false;
+        if (this.#queries.has(IsCellEditingQuery) && this.#queries.run(IsCellEditingQuery, undefined)) return false;
+        if (this.#selectionCount() > 1) return false;
+        const range = this.#selection();
+        if (!range || !this.#queries.run(ReadCheckboxRangeQuery, range).count) return false;
+        this.#commands.run(ToggleCheckboxesCommand, range);
+        return true;
+      }),
     );
   }
   /** Opens checkbox insertion and bulk actions for the current selection. */ public open(): void {
@@ -201,6 +185,9 @@ export class WebCheckboxController {
       });
     action('Close checkbox settings', () => this.#close(true), false, false);
     root.append(error);
+    this.#overlay.open(() => this.#remove(), () => {
+      if (!this.#disposed) this.#ownsFocus = focusWebSheetSurface(this.#surface);
+    }, root);
     document.body.append(root);
     setActionAvailability(state.count);
     this.#disposePanelCommands = this.#commands.subscribe((event) => {
@@ -226,13 +213,14 @@ export class WebCheckboxController {
     return this.#queries.has(GetSelections) ? this.#queries.run(GetSelections, undefined).length : 1;
   }
   #close(restoreFocus = false): void {
-    const wasOpen = this.#panel !== null;
+    this.#overlay.close(restoreFocus);
+  }
+  #remove(): void {
     this.#disposePanelCommands?.();
     this.#disposePanelCommands = null;
     this.#controls.clear();
     this.#panel?.remove();
     this.#panel = null;
-    if (wasOpen && restoreFocus && !this.#disposed) this.#ownsFocus = focusWebSheetSurface(this.#surface);
   }
   /** Releases all host callbacks before the editor-local runtime is destroyed. */ public destroy(): void {
     if (this.#disposed) return;

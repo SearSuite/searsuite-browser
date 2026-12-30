@@ -1,3 +1,4 @@
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import {
   CommandExecutionPhase, type SheetCommandBus, type SheetCommandEvent, type SheetQueryRegistry,
 } from '@searsuite/sear-assembly-commands';
@@ -7,7 +8,8 @@ import {
   SheetFindContent, SheetFindOrder, type SheetFindMatch, type SheetFindPageInput,
 } from '@searsuite/sear-plugin-find-replace';
 import { SelectRangeCommand } from '@searsuite/sear-plugin-selection';
-import { WebPlatform } from '@searsuite/sear-browser-adapters';
+import { WebPlatform, WebTextInput } from '@searsuite/sear-browser-adapters';
+import { FocusPlugin } from '@searsuite/sear-render-input';
 import { WebSheetFindReplaceDialog } from '../src/web/WebSheetFindReplaceDialog';
 
 const matches: SheetFindMatch[] = [
@@ -18,7 +20,7 @@ const matches: SheetFindMatch[] = [
 
 function createDialog(results: readonly SheetFindMatch[] = matches, selection: () => {
   readonly anchor: [number, number]; readonly focus: [number, number];
-} | null = () => ({ anchor: [0, 0], focus: [3, 2] }), focusGrid = jest.fn()) {
+} | null = () => ({ anchor: [0, 0], focus: [3, 2] }), focusGrid = jest.fn(), focus?: FocusPlugin) {
   const run = jest.fn();
   const has = jest.fn(() => true);
   let commandListener: ((event: SheetCommandEvent) => void) | null = null;
@@ -43,7 +45,7 @@ function createDialog(results: readonly SheetFindMatch[] = matches, selection: (
   const queries = { run: query } as unknown as SheetQueryRegistry;
   const platform = new WebPlatform();
   const addEventListener = jest.spyOn(platform, 'addEventListener');
-  const dialog = new WebSheetFindReplaceDialog(commands, queries, selection, platform, focusGrid);
+  const dialog = new WebSheetFindReplaceDialog(WebSheetFindReplaceDialog.register(createWebToolbarBindings(focus)), commands, queries, selection, platform, focusGrid);
   dialog.open();
   const root = document.querySelector<HTMLElement>('.sear-find-replace')!;
   const field = (name: string) => root.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-field="${name}"]`)!;
@@ -122,6 +124,33 @@ describe('WebSheetFindReplaceDialog', () => {
     root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(focusGrid).toHaveBeenCalledTimes(1);
     dialog.destroy();
+  });
+
+  it('BUG-963 allows direct grid text edits while Find stays open and reclaims focus on return', () => {
+    const input = new WebTextInput();
+    const focus = new FocusPlugin(input);
+    const onTextInput = jest.fn();
+    input.startListener();
+    const grid = document.activeElement as HTMLInputElement;
+    const { dialog, root, field } = createDialog(undefined, undefined, undefined, focus);
+    try {
+      focus.registerText('grid', { onTextInput });
+      expect(focus.active).toBeDefined();
+      input.refocus();
+      expect(focus.active).toBeUndefined();
+      grid.value = 'delta';
+      grid.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(onTextInput).toHaveBeenCalledWith(expect.objectContaining({ text: 'delta' }));
+      expect(root.isConnected).toBe(true);
+      field('find').focus();
+      expect(focus.active).toBeDefined();
+      grid.value = 'ignored';
+      grid.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(onTextInput).toHaveBeenCalledTimes(1);
+    } finally {
+      dialog.destroy();
+      input.stopListener();
+    }
   });
 
   it('BUG-786 closes with Escape after focus moves outside the panel', () => {
@@ -272,14 +301,15 @@ describe('WebSheetFindReplaceDialog', () => {
     dialog.destroy();
   });
 
-  it('registers panel listeners through Platform and releases them on destroy', () => {
+  it('releases panel listeners on destroy without installing or removing an editor-wide key listener', () => {
     const { dialog, root, action, query, addEventListener } = createDialog();
-    expect(addEventListener.mock.calls.map(([, type]) => type)).toEqual(['keydown', 'click', 'resize', 'input', 'change', 'keydown']);
+    expect(addEventListener.mock.calls.map(([, type]) => type)).toEqual(['click', 'resize', 'input', 'change', 'keydown']);
+    expect(addEventListener.mock.calls.filter(([, type]) => type === 'keydown').map(([target]) => target)).toEqual([root]);
     const removeEventListener = jest.spyOn(root, 'removeEventListener');
     const removeDocumentEventListener = jest.spyOn(document, 'removeEventListener');
     dialog.destroy();
     expect(removeEventListener).toHaveBeenCalledTimes(4);
-    expect(removeDocumentEventListener).toHaveBeenCalledWith('keydown', expect.any(Function), { capture: true });
+    expect(removeDocumentEventListener.mock.calls.some(([type]) => type === 'keydown')).toBe(false);
     action('find').click();
     expect(query).not.toHaveBeenCalled();
     removeDocumentEventListener.mockRestore();

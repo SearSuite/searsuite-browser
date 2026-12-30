@@ -1,3 +1,5 @@
+import { PluginKey, PresentationPlugin, type PresentationPluginOptions } from '@searsuite/sear-assembly-plugin';
+import { ShortcutPlugin, type ShortcutEvent } from '@searsuite/sear-render-input';
 import { Injectable, Inject } from '@searsuite/sear-foundation-di';
 import { Platform } from '@searsuite/sear-foundation-platform';
 import { WorkbookActiveSheetEditorObservation, type WorkbookEditor } from '@searsuite/sear-assembly-workbook-kernel';
@@ -78,8 +80,6 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
   #unsubscribeZoom: (() => void) | null = null;
   #unsubscribeSheetCommands: (() => void) | null = null;
   #selectionStatusTimeout: number | null = null;
-  #keyTarget: Window | null = null;
-  readonly #boundHandleKeyDown = this.#handleKeyDown.bind(this);
 
   /** Constructs a bottom bar adapter bound to one platform. */
   constructor(@Inject(Platform.symbol) platform: Platform) {
@@ -87,9 +87,28 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
     this.#platform = platform;
   }
 
+  /** Include this feature in the Workbook's presentationPlugins before the first Sheet is mounted. */
+  public createShortcutPlugin(): NonNullable<PresentationPluginOptions['presentationPlugins']>[number] {
+    const handle = (event: ShortcutEvent) => this.#handleShortcut(event);
+    @Injectable()
+    class WebWorkbookShortcutPlugin extends PresentationPlugin {
+      public static readonly symbol = Symbol.for('WebWorkbookShortcutPlugin');
+      readonly #shortcuts: ShortcutPlugin;
+
+      public constructor(@Inject(ShortcutPlugin.symbol) shortcuts: ShortcutPlugin) {
+        super(new PluginKey('WebWorkbookShortcutPlugin'));
+        this.#shortcuts = shortcuts;
+      }
+
+      protected onInitialize(): () => void {
+        return this.#shortcuts.register({ key: this.key.key, priority: 100, handle });
+      }
+    }
+    return WebWorkbookShortcutPlugin;
+  }
+
   public mount(target: HTMLElement, options: WebBottomBarMountOptions = {}): void {
     const focusedSheetId = this.#getFocusedSheetId();
-    this.#unbindKeyboard();
     this.#tabBar.destroy();
     this.#statusBar.destroy();
     this.#container = target as HTMLElement;
@@ -98,16 +117,11 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
     this.#statusBar = options.statusBar ?? new WebSheetStatusBar();
     this.#injectCSS();
     this.#bindWorkbookObservations();
-    if (options.workbook) {
-      this.#keyTarget = target.ownerDocument.defaultView;
-      this.#keyTarget?.addEventListener('keydown', this.#boundHandleKeyDown, true);
-    }
     if (!options.workbook) this.#render();
     this.#focusSheetTab(focusedSheetId);
   }
 
   public destroy(): void {
-    this.#unbindKeyboard();
     this.#unbindWorkbookObservations();
     this.#tabBar.destroy();
     this.#statusBar.destroy();
@@ -227,51 +241,36 @@ export class WebBottomBar extends SheetBottomBarAdapter<HTMLElement, WebBottomBa
     this.#unsubscribeActiveSheet = null;
   }
 
-  #unbindKeyboard(): void {
-    this.#keyTarget?.removeEventListener('keydown', this.#boundHandleKeyDown, true);
-    this.#keyTarget = null;
-  }
-
-  #handleKeyDown(event: KeyboardEvent): void {
+  #handleShortcut(event: ShortcutEvent): boolean {
     const binding = this.#options.workbook;
-    const workbook = binding?.editor;
-    if (!binding || !workbook || event.defaultPrevented || event.isComposing) return;
-    const activeEditor = workbook.sheets.getActiveEditor();
-    if (activeEditor?.queries.has(IsCellEditingQuery) && activeEditor.queries.run(IsCellEditingQuery, void 0)) return;
-    const target = event.target;
-    if (target instanceof Element && target.id !== 'searTextInput' && !target.closest('[role="grid"]')) return;
-    if (event.key === 'F11' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-      event.preventDefault();
-      event.stopPropagation();
-      this.#addWorkbookSheet(binding);
-      return;
-    }
-    if (event.shiftKey || event.metaKey) return;
+    if (!binding || event.metaKey) return false;
+    const add = event.key === 'F11' && event.shiftKey && !event.altKey && !event.ctrlKey;
     const direction =
       event.altKey && !event.ctrlKey
-        ? event.key === 'ArrowRight'
-          ? 1
-          : event.key === 'ArrowLeft'
-          ? -1
-          : 0
+        ? event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
         : event.ctrlKey && !event.altKey
-        ? event.key === 'PageDown'
-          ? 1
-          : event.key === 'PageUp'
-          ? -1
-          : 0
+        ? event.key === 'PageDown' ? 1 : event.key === 'PageUp' ? -1 : 0
         : 0;
-    if (!direction) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const sheets = workbook.observations.getSnapshot(WorkbookSheetListObservation).filter((sheet) => sheet.hidden !== true);
+    if (!add && (event.shiftKey || !direction)) return false;
+
+    const target = this.#container?.ownerDocument.activeElement;
+    if (!target || (target.id !== 'searTextInput' && !target.closest('[role="grid"]'))) return false;
+    const workbook = binding.editor;
+    const activeEditor = workbook.sheets.getActiveEditor();
+    if (activeEditor.queries.has(IsCellEditingQuery) && activeEditor.queries.run(IsCellEditingQuery, undefined))
+      return false;
+    if (add) {
+      this.#addWorkbookSheet(binding);
+      return true;
+    }
+    const sheets = workbook.observations.getSnapshot(WorkbookSheetListObservation).filter((sheet) => !sheet.hidden);
     const index = sheets.findIndex((sheet) => sheet.id === workbook.sheets.getActiveId());
-    if (index < 0) return;
-    const next = sheets[index + direction];
+    const next = index < 0 ? undefined : sheets[index + direction];
     if (next) {
       this.#activateWorkbookSheet(workbook, next.id);
       this.#container?.ownerDocument.querySelector<HTMLElement>('[role="grid"]')?.focus();
     }
+    return true;
   }
 
   #createTabBarModel(): SheetTabBarModel {

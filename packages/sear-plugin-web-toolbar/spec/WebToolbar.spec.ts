@@ -1,3 +1,6 @@
+import { registerReplicaToolbarPopovers } from '../src/web/ReplicaToolbarPopovers';
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
+import { createWebToolbarPresentation } from './createWebToolbarPresentation';
 import type { InlineStyleState } from '@searsuite/sear-domain-doc';
 import {
   HideSheetRowsCommand,
@@ -163,6 +166,7 @@ function createToolbar(
     embeddedEditor,
     new InMemorySheetClipboard(),
     userInteraction,
+    ...createWebToolbarPresentation(),
     commands,
     history,
     queries
@@ -292,7 +296,7 @@ describe('WebToolbar', () => {
     observations.register(DropdownPickerRequest, { subscribe: () => () => {} });
     const toolbar = new WebToolbar(
       core, platform, new FakeSheetEmbeddedEditor(), new InMemorySheetClipboard(),
-      { confirm: async () => true, destroy: () => {} }, commands, undefined, queries, observations,
+      { confirm: async () => true, destroy: () => {} }, ...createWebToolbarPresentation(), commands, undefined, queries, observations,
     );
     try {
       toolbar.mount(host);
@@ -434,6 +438,7 @@ describe('WebToolbar', () => {
       new FakeSheetEmbeddedEditor(),
       clipboard,
       { confirm: async () => true, destroy: () => void 0 },
+      ...createWebToolbarPresentation(),
       commands,
       void 0,
       queries
@@ -481,6 +486,7 @@ describe('WebToolbar', () => {
         confirm: async () => true,
         destroy: () => void 0,
       },
+      ...createWebToolbarPresentation(),
       commands
     );
     const host = document.createElement('div');
@@ -521,6 +527,7 @@ describe('WebToolbar', () => {
       new FakeSheetEmbeddedEditor(),
       clipboard,
       { confirm: async () => true, destroy: () => void 0 },
+      ...createWebToolbarPresentation(),
       commands
     );
     const host = document.createElement('div');
@@ -822,13 +829,8 @@ describe('WebToolbar', () => {
     bold?.click();
     const expected = { styles: [{ anchor: [0, 0], focus: [0, 0], attrs: { bold: true } }] };
     expect(received).toEqual([expected]);
-    const shortcuts = platform.addEventListener.mock.calls.filter(
-      ([target, type, , options]) =>
-        target === document && type === 'keydown' && Boolean(options && typeof options === 'object' && options.capture)
-    );
-    expect(shortcuts.length).toBeGreaterThan(0);
     const key = new KeyboardEvent('keydown', { key: 'b', metaKey: true, cancelable: true });
-    shortcuts.forEach((shortcut) => (shortcut[2] as (event: Event) => void)(key));
+    document.dispatchEvent(key);
     expect(key.defaultPrevented).toBe(true);
     expect(received).toEqual([expected, expected]);
     toolbar.destroy();
@@ -1848,7 +1850,7 @@ describe('WebToolbar', () => {
 
   it('keeps replica toolbar available as a static visual test fixture', () => {
     const onUnavailableAction = jest.fn();
-    const root = createReplicaToolbar(onUnavailableAction);
+    const root = createReplicaToolbar(registerReplicaToolbarPopovers(createWebToolbarBindings()), onUnavailableAction);
     document.body.appendChild(root);
 
     expect(root.querySelector('[data-testid="toolbar-menu"]')).not.toBeNull();
@@ -1874,7 +1876,7 @@ describe('WebToolbar', () => {
   });
 
   it('BUG-087 gives every icon-only toolbar button an accessible name', () => {
-    const root = createReplicaToolbar(jest.fn());
+    const root = createReplicaToolbar(registerReplicaToolbarPopovers(createWebToolbarBindings()), jest.fn());
     const unnamed = Array.from(root.querySelectorAll('button')).filter(
       (button) => !button.getAttribute('aria-label') && !button.textContent?.trim()
     );
@@ -1887,7 +1889,7 @@ describe('WebToolbar', () => {
 
   it('opens static replica popovers and closes the previous popover', () => {
     const onUnavailableAction = jest.fn();
-    const root = createReplicaToolbar(onUnavailableAction);
+    const root = createReplicaToolbar(registerReplicaToolbarPopovers(createWebToolbarBindings()), onUnavailableAction);
     document.body.appendChild(root);
 
     const fontSize = root.querySelector<HTMLElement>('[data-testid="font-size-select"]');
@@ -1913,7 +1915,7 @@ describe('WebToolbar', () => {
 
   it('marks unavailable validation kinds in the menu and leaves registered kinds selectable', () => {
     const selected = jest.fn();
-    const root = createReplicaToolbar(jest.fn(), selected, (label) => label !== 'People');
+    const root = createReplicaToolbar(registerReplicaToolbarPopovers(createWebToolbarBindings()), jest.fn(), selected, (label) => label !== 'People');
     document.body.appendChild(root);
     root.querySelector<HTMLElement>('[data-testid="toolbar-dv"]')?.click();
     document.querySelector<HTMLElement>('[data-testid="toolbar-menu-item-dataValidation-setValidation"]')?.click();
@@ -1932,7 +1934,7 @@ describe('WebToolbar', () => {
   });
 
   it('closes toolbar popovers on Escape and outside pointer down', () => {
-    const root = createReplicaToolbar(jest.fn());
+    const root = createReplicaToolbar(registerReplicaToolbarPopovers(createWebToolbarBindings()), jest.fn());
     const grid = document.createElement('div');
     document.body.append(root, grid);
     const format = root.querySelector<HTMLElement>('[data-testid="toolbar-number-format"]');
@@ -1950,7 +1952,7 @@ describe('WebToolbar', () => {
   });
 
   it('exposes a populated submenu for every configurable number-format category', () => {
-    const root = createReplicaToolbar(jest.fn());
+    const root = createReplicaToolbar(registerReplicaToolbarPopovers(createWebToolbarBindings()), jest.fn());
     document.body.appendChild(root);
     root.querySelector<HTMLElement>('[data-testid="toolbar-number-format"]')?.click();
 
@@ -1982,7 +1984,7 @@ describe('WebToolbar', () => {
   });
 
   it('preserves the active text selection while opening and choosing a font size', () => {
-    const root = createReplicaToolbar(jest.fn());
+    const root = createReplicaToolbar(registerReplicaToolbarPopovers(createWebToolbarBindings()), jest.fn());
     document.body.appendChild(root);
 
     const fontSize = root.querySelector<HTMLElement>('[data-testid="font-size-select"]');
@@ -1993,7 +1995,7 @@ describe('WebToolbar', () => {
   });
 
   it('supports nested static replica menus only after the submenu row is hovered', () => {
-    const root = createReplicaToolbar(jest.fn());
+    const root = createReplicaToolbar(registerReplicaToolbarPopovers(createWebToolbarBindings()), jest.fn());
     document.body.appendChild(root);
 
     root.querySelector<HTMLElement>('[data-testid="toolbar-menu"]')?.click();
@@ -2016,6 +2018,7 @@ describe('WebToolbar', () => {
   it('covers replica-only toolbar control combinations', () => {
     const onUnavailableAction = jest.fn();
     const root = createReplicaToolbarForTesting(
+      registerReplicaToolbarPopovers(createWebToolbarBindings()),
       [
         {
           kind: 'rows',

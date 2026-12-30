@@ -11,7 +11,6 @@ export class WebCursorEngine extends CursorEngine {
   #hostElement: HTMLElement | SVGElement | null = null;
   #lastToken: CursorToken | null = null;
   #previousCursor = '';
-  #overrideToken: CursorToken | null = null;
 
   /** Token → CSS cursor value map; extendable via registerToken(). */
   #tokenMap = new Map<string, string>([
@@ -47,20 +46,11 @@ export class WebCursorEngine extends CursorEngine {
     this.#lastToken = null;
   }
 
-  /** Applies a transaction to WebCursorEngine state. */
+  /** Applies the token resolved by the presentation plugin. */
   apply(token: CursorToken): void {
-    const effective = this.#overrideToken ?? token;
-    if (!this.#hostElement || effective === this.#lastToken) return;
-    this.#hostElement.style.cursor = this.#tokenMap.get(effective) ?? 'default';
-    this.#lastToken = effective;
-  }
-
-  /** Applies a temporary host cursor override. */
-  override(token: CursorToken | null): void {
-    this.#overrideToken = token;
-    const effective = token ?? CursorToken.Default;
-    if (this.#hostElement) this.#hostElement.style.cursor = this.#tokenMap.get(effective) ?? 'default';
-    this.#lastToken = effective;
+    if (!this.#hostElement || token === this.#lastToken) return;
+    this.#hostElement.style.cursor = this.#tokenMap.get(token) ?? 'default';
+    this.#lastToken = token;
   }
 
   /** Detaches this adapter from its host surface. */
@@ -68,7 +58,6 @@ export class WebCursorEngine extends CursorEngine {
     if (this.#hostElement) this.#hostElement.style.cursor = this.#previousCursor;
     this.#hostElement = null;
     this.#lastToken = null;
-    this.#overrideToken = null;
   }
 }
 

@@ -1,3 +1,5 @@
+import { WebToolbarBindings, type WebToolbarPanel, type WebToolbarShortcut } from './WebToolbarBindings';
+import { registerReplicaToolbarPopovers } from './ReplicaToolbarPopovers';
 import type { InlineStyleState } from '@searsuite/sear-domain-doc';
 import {
   HideSheetRowsCommand,
@@ -11,9 +13,9 @@ import { WebDropdownController } from './dropdown/WebDropdownController';
 import { ReadDropdownCellQuery, DropdownPickerRequest } from '@searsuite/sear-plugin-dropdown';
 import { WebCheckboxController } from './checkbox/WebCheckboxController';
 import { InsertCheckboxesCommand, ReadCheckboxRangeQuery } from '@searsuite/sear-plugin-checkbox';
-import { bindWebClearStyle } from './WebClearStyleBinding';
+import { bindWebClearStyle, registerWebClearStyle } from './WebClearStyleBinding';
 import { ClearRangeStylesCommand } from '@searsuite/sear-plugin-clear-style';
-import { bindWebFormatPainter } from './WebFormatPainterBinding';
+import { bindWebFormatPainter, registerWebFormatPainter } from './WebFormatPainterBinding';
 import { StartFormatPainterCommand, FormatPainterObservation } from '@searsuite/sear-plugin-format-painter';
 import { SearCoreSheet } from '@searsuite/sear-assembly-core';
 import {
@@ -23,6 +25,7 @@ import {
   DeleteRowCommand,
   InsertColumnCommand,
   InsertRowCommand,
+  PresentationCommandBus,
   SheetCommandBus,
   SheetQueryRegistry,
   type SheetRangeInput,
@@ -68,7 +71,6 @@ import { SelectRangeCommand, SheetSelectionPlugin } from '@searsuite/sear-plugin
 import { GetSelection, GetSelections } from '@searsuite/sear-plugin-selection';
 import { SheetClipboard, SheetClipboardError, SheetClipboardErrorCode } from '@searsuite/sear-plugin-clipboard';
 import {
-  CancelCutRangeCommand,
   CopyRangeCommand,
   CutRangeCommand,
   PasteRangeCommand,
@@ -110,7 +112,7 @@ import {
   readSheetDataMatrix,
   readSheetRowSizes,
 } from '@searsuite/sear-domain-sheet';
-import { KeyboardRouter, TextInput } from '@searsuite/sear-render-input';
+import { ShortcutPlugin, type ShortcutEvent, TextInput } from '@searsuite/sear-render-input';
 import { TextInputKind } from '@searsuite/sear-domain-commands';
 import { WebCellNumberFormatDialog } from './WebCellNumberFormatDialog';
 import { WebCellNumberFormatMenu } from './WebCellNumberFormatMenu';
@@ -164,7 +166,7 @@ import { WebSheetHyperlinkDialog, type SheetHyperlinkDraft } from './WebSheetHyp
 import { parseAddress } from './WebFormulaBar';
 import { MoveSheetRangeCommand } from '@searsuite/sear-plugin-selection';
 import { SheetAdditionalSelectionMode } from '@searsuite/sear-plugin-selection';
-import { getSheetRangePositionRect } from '@searsuite/sear-render';
+import { getSheetRangePositionRect, OverlayPlugin, I18nPlugin } from '@searsuite/sear-render';
 import {
   FindSheetMatchPageQuery,
   ReadSheetFindRevisionQuery,
@@ -181,7 +183,14 @@ export class WebToolbar extends SearToolbar {
   readonly #userInteraction: UserInteractionService;
   readonly #history: SheetHistoryStatusProvider | undefined;
   readonly #formulaResults: IFormulaResultProvider | undefined;
-  readonly #keyboardRouter: KeyboardRouter | undefined;
+  readonly #disposeShortcuts: () => void;
+  readonly #bindings: WebToolbarBindings;
+  readonly #dropdownBindings: ReturnType<typeof WebDropdownController.register>;
+  readonly #checkboxBindings: ReturnType<typeof WebCheckboxController.register>;
+  readonly #clearStyleShortcut: WebToolbarShortcut;
+  readonly #painterShortcut: WebToolbarShortcut;
+  readonly #findOverlay: WebToolbarPanel;
+  readonly #popovers: WebToolbarPanel;
 
   /** DI token for resolving the web toolbar adapter. */
   public static readonly symbol = Symbol.for('WebToolbar');
@@ -204,23 +213,15 @@ export class WebToolbar extends SearToolbar {
   #disposeCellFormatStatus: (() => void) | null = null;
   #disposeDataValidationWarning: (() => void) | null = null;
   #disposeDataValidationStatus: (() => void) | null = null;
-  #disposeFindShortcut: (() => void) | null = null;
-  #disposeCellFormatShortcut: (() => void) | null = null;
-  #disposeFilterShortcut: (() => void) | null = null;
-  #disposeDeleteShortcut: (() => void) | null = null;
-  #disposeGoToShortcut: (() => void) | null = null;
-  #disposeHyperlinkShortcut: (() => void) | null = null;
   #disposeFilterHeaderPointer: (() => void) | null = null;
-  #disposeCutEscape: (() => void) | null = null;
   #disposeContextMenu: (() => void) | null = null;
   #contextMenuPriorSelection: { anchor: [number, number]; focus: [number, number] } | null | undefined;
-  #disposeGridStyleShortcut: (() => void) | null = null;
   /** Latest inline-style state published by the active embedded edit session. */
   #inlineStyleState: InlineStyleState | null = null;
   /** Command bus used by the web toolbar. */
   readonly #commandBus: SheetCommandBus | null;
   readonly #cellNumberFormatDialog = new WebCellNumberFormatDialog();
-  readonly #cellBorderMenu = new WebCellBorderMenu();
+  readonly #cellBorderMenu: WebCellBorderMenu;
   #cellHighlightDialog: WebCellHighlightDialog | null = null;
   #dataValidationDialog: WebDataValidationDialog | null = null;
   #dataValidationFeedback: WebDataValidationFeedback | null = null;
@@ -249,6 +250,10 @@ export class WebToolbar extends SearToolbar {
     clipboard: SheetClipboard,
     @Inject(UserInteractionService.symbol)
     userInteraction: UserInteractionService,
+    @Inject(PresentationCommandBus.symbol) presentation: PresentationCommandBus,
+    @Inject(OverlayPlugin.symbol) overlays: OverlayPlugin,
+    @Inject(I18nPlugin.symbol) i18n: I18nPlugin,
+    @Inject(ShortcutPlugin.symbol) shortcuts: ShortcutPlugin,
     @Inject(SheetCommandBus.symbol) protected readonly commands?: SheetCommandBus,
     @Inject(SheetHistoryStatusProvider.symbol)
     history?: SheetHistoryStatusProvider,
@@ -259,7 +264,6 @@ export class WebToolbar extends SearToolbar {
     @Inject(FileDownload.symbol) protected readonly fileDownload?: FileDownload,
     @Inject(TextInput.symbol) protected readonly sheetTextInput?: TextInput,
     @Inject(IFormulaResultProvider.symbol) formulaResults?: IFormulaResultProvider,
-    @Inject(KeyboardRouter.symbol) keyboardRouter?: KeyboardRouter
   ) {
     super();
     this.#searCore = searCore;
@@ -268,13 +272,91 @@ export class WebToolbar extends SearToolbar {
     this.#userInteraction = userInteraction;
     this.#history = history;
     this.#formulaResults = formulaResults;
-    this.#keyboardRouter = keyboardRouter;
-    this.#freezeMenu = new WebSheetFreezeMenu(platform);
-    this.#contextMenu = new WebSheetContextMenu(platform);
+    this.#bindings = new WebToolbarBindings(presentation, overlays, shortcuts);
+    this.#dropdownBindings = WebDropdownController.register(this.#bindings);
+    this.#checkboxBindings = WebCheckboxController.register(this.#bindings);
+    this.#clearStyleShortcut = registerWebClearStyle(this.#bindings);
+    this.#painterShortcut = registerWebFormatPainter(this.#bindings);
+    this.#findOverlay = WebSheetFindReplaceDialog.register(this.#bindings);
+    this.#popovers = registerReplicaToolbarPopovers(this.#bindings);
+    this.#disposeShortcuts = shortcuts.register({
+      key: 'sheet.toolbar',
+      priority: 40,
+      when: () => !!this.#container && !this.#isCellEditing(),
+      handle: (event) => this.#handleShortcut(event),
+    });
+    this.#freezeMenu = new WebSheetFreezeMenu(platform, presentation, overlays);
+    this.#cellBorderMenu = new WebCellBorderMenu(platform, presentation, overlays);
+    this.#contextMenu = new WebSheetContextMenu(platform, presentation, overlays, i18n);
     this.#commandBus = this.commands ?? null;
     if (!this.commands) {
       this.platform.warn('WebToolbar command-backed actions are unavailable: SheetCommandBus is missing.');
     }
+  }
+
+  /** Releases editor-local contributions when the DI container is disposed. */
+  public dispose(): void {
+    this.destroy();
+    this.#disposeShortcuts();
+    this.#bindings.dispose();
+    this.#contextMenu.dispose();
+    this.#cellBorderMenu.dispose();
+    this.#freezeMenu.dispose();
+  }
+
+  /** Only claim shortcuts for available commands on a mounted grid. */
+  #handleShortcut({ key, ctrlKey, metaKey, altKey, shiftKey, fallback }: ShortcutEvent): boolean {
+    if (fallback || altKey) return false;
+    const primary = ctrlKey || metaKey;
+    const letter = key.toLowerCase();
+    if (primary && letter === 'f' && this.#commandBus?.has(ReplaceSheetMatchCommand.id) &&
+        this.queries?.has(FindSheetMatchPageQuery) && this.queries.has(ReadSheetFindRevisionQuery)) {
+      this.#openFindReplaceDialog();
+      return true;
+    }
+    if (key === 'F5' && !primary && !shiftKey && this.#getSelectionRange() && this.#commandBus?.has(SelectRangeCommand)) {
+      this.#goToDialog.open(
+        (choice, address) => this.#goToSelection(choice, address),
+        () => focusWebSheetSurface(this.#searCore.renderEngine?.renderContext?.getRoot())
+      );
+      return true;
+    }
+    if (!primary) return false;
+    const style = shiftKey ? (letter === 'x' ? 'strikethrough' : undefined)
+      : letter === 'b' ? 'bold' : letter === 'i' ? 'italic' : letter === 'u' ? 'underline' : undefined;
+    if (style && this.#commandBus?.has(SetRangeCellTextStyleCommand)) {
+      this.#toggleEmbeddedInlineStyle(style);
+      return true;
+    }
+    if (!['1', 'l', 'k', '-', '_'].includes(letter)) return false;
+    const selection = this.#getSelectionRange();
+    if (!selection) return false;
+    if (shiftKey) {
+      if (letter !== 'l' || !this.#commandBus?.has(CreateSheetFilterCommand) ||
+          !this.#commandBus.has(ClearSheetFilterCommand) || !this.queries?.has(ReadSheetFilterQuery)) return false;
+      this.#toggleSheetFilter();
+      return true;
+    }
+    if (key === '1' && this.queries?.has(ReadSheetCellFormatQuery)) {
+      this.#openCellFormatDialog();
+      return true;
+    }
+    if ((key === '-' || key === '_') && this.#commandBus?.has(MoveSheetRangeCommand)) {
+      this.#deleteCellsDialog.open((mode) => this.#deleteSelectedCells(mode));
+      return true;
+    }
+    if (letter !== 'k' || !this.#commandBus?.has(StartFormulaBarEditCommand)) return false;
+    const [row, column] = selection.anchor;
+    const cell = this.queries?.has(ReadSheetCellDataQuery)
+      ? this.queries.run(ReadSheetCellDataQuery, void 0).getItem(row, column)
+      : null;
+    const label = String(this.#formulaResults?.getFormulaResult(row, column) ?? cell?.value ?? '');
+    this.#hyperlinkDialog.open(
+      label,
+      (draft) => this.#insertHyperlink(draft),
+      () => focusWebSheetSurface(this.#searCore.renderEngine?.renderContext?.getRoot())
+    );
+    return true;
   }
 
   /** Mounts the toolbar into a host DOM element. */
@@ -283,161 +365,9 @@ export class WebToolbar extends SearToolbar {
     this.#container = target as HTMLElement;
     this.#injectCSS();
     this.#buildToolbar();
-    this.#disposeCutEscape = this.platform.addEventListener(
-      document,
-      'keydown',
-      (event) => {
-        if ((event as KeyboardEvent).key === 'Escape' && this.#commandBus?.has(CancelCutRangeCommand))
-          this.#commandBus.run(CancelCutRangeCommand, void 0);
-      },
-      { capture: true }
-    );
-    this.#disposeFindShortcut = this.platform.addEventListener(document, 'keydown', (event) => {
-      const key = event as KeyboardEvent;
-      if (!(key.metaKey || key.ctrlKey) || key.altKey || key.key.toLowerCase() !== 'f') return;
-      if (
-        !this.#commandBus?.has(ReplaceSheetMatchCommand.id) ||
-        !this.queries?.has(FindSheetMatchPageQuery) ||
-        !this.queries.has(ReadSheetFindRevisionQuery)
-      )
-        return;
-      key.preventDefault();
-      this.#openFindReplaceDialog();
-    });
-    this.#disposeCellFormatShortcut = this.platform.addEventListener(
-      document,
-      'keydown',
-      (event) => {
-        const key = event as KeyboardEvent;
-        if (
-          !(key.metaKey || key.ctrlKey) ||
-          key.altKey ||
-          key.shiftKey ||
-          key.key !== '1' ||
-          key.defaultPrevented ||
-          this.#isCellEditing() ||
-          !this.#getSelectionRange() ||
-          !this.queries?.has(ReadSheetCellFormatQuery)
-        )
-          return;
-        key.preventDefault();
-        this.#openCellFormatDialog();
-      },
-      { capture: true }
-    );
-    this.#disposeDeleteShortcut =
-      this.#keyboardRouter?.subscribe({
-        onDeleteCells: () => {
-          if (!this.#isCellEditing() && this.#getSelectionRange() && this.#commandBus?.has(MoveSheetRangeCommand))
-            this.#deleteCellsDialog.open((mode) => this.#deleteSelectedCells(mode));
-        },
-      }) ?? null;
-    this.#disposeGoToShortcut = this.platform.addEventListener(
-      document,
-      'keydown',
-      (event) => {
-        const key = event as KeyboardEvent;
-        if (
-          key.key !== 'F5' ||
-          key.altKey ||
-          key.ctrlKey ||
-          key.metaKey ||
-          key.shiftKey ||
-          key.defaultPrevented ||
-          this.#isCellEditing() ||
-          !this.#getSelectionRange() ||
-          !this.#commandBus?.has(SelectRangeCommand)
-        )
-          return;
-        key.preventDefault();
-        this.#goToDialog.open(
-          (choice, address) => this.#goToSelection(choice, address),
-          () => focusWebSheetSurface(this.#searCore.renderEngine?.renderContext?.getRoot())
-        );
-      },
-      { capture: true }
-    );
-    this.#disposeHyperlinkShortcut = this.platform.addEventListener(
-      document,
-      'keydown',
-      (event) => {
-        const key = event as KeyboardEvent;
-        if (
-          !(key.metaKey || key.ctrlKey) ||
-          key.altKey ||
-          key.shiftKey ||
-          key.key.toLowerCase() !== 'k' ||
-          key.defaultPrevented ||
-          this.#isCellEditing() ||
-          !this.#getSelectionRange() ||
-          !this.#commandBus?.has(StartFormulaBarEditCommand)
-        )
-          return;
-        key.preventDefault();
-        const [row, column] = this.#getSelectionRange()!.anchor;
-        const cell = this.queries?.has(ReadSheetCellDataQuery)
-          ? this.queries.run(ReadSheetCellDataQuery, void 0).getItem(row, column)
-          : null;
-        const label = String(this.#formulaResults?.getFormulaResult(row, column) ?? cell?.value ?? '');
-        this.#hyperlinkDialog.open(
-          label,
-          (draft) => this.#insertHyperlink(draft),
-          () => focusWebSheetSurface(this.#searCore.renderEngine?.renderContext?.getRoot())
-        );
-      },
-      { capture: true }
-    );
-    this.#disposeFilterShortcut = this.platform.addEventListener(
-      document,
-      'keydown',
-      (event) => {
-        const key = event as KeyboardEvent;
-        if (
-          !(key.metaKey || key.ctrlKey) ||
-          !key.shiftKey ||
-          key.altKey ||
-          key.key.toLowerCase() !== 'l' ||
-          key.defaultPrevented ||
-          this.#isCellEditing() ||
-          !this.#getSelectionRange()
-        )
-          return;
-        if (
-          !this.#commandBus?.has(CreateSheetFilterCommand) ||
-          !this.#commandBus.has(ClearSheetFilterCommand) ||
-          !this.queries?.has(ReadSheetFilterQuery)
-        )
-          return;
-        key.preventDefault();
-        this.#toggleSheetFilter();
-      },
-      { capture: true }
-    );
     this.#bindHistoryStatus();
     this.#bindInlineStyleObservation();
     this.#bindCellFormatStatus();
-    this.#disposeGridStyleShortcut = this.platform.addEventListener(
-      document,
-      'keydown',
-      (event) => {
-        const key = event as KeyboardEvent;
-        if (!(key.ctrlKey || key.metaKey) || key.altKey || this.#isCellEditing()) return;
-        const styleKey =
-          key.key.toLowerCase() === 'b'
-            ? 'bold'
-            : key.key.toLowerCase() === 'i'
-            ? 'italic'
-            : key.key.toLowerCase() === 'u'
-            ? 'underline'
-            : key.shiftKey && key.key.toLowerCase() === 'x'
-            ? 'strikethrough'
-            : null;
-        if (!styleKey || !this.#commandBus?.has(SetRangeCellTextStyleCommand)) return;
-        key.preventDefault();
-        this.#toggleEmbeddedInlineStyle(styleKey);
-      },
-      { capture: true }
-    );
     const sheetSurface = this.#searCore.renderEngine?.renderContext?.getRoot();
     if (sheetSurface instanceof Element) {
       if (this.queries && this.#commandBus) {
@@ -511,14 +441,10 @@ export class WebToolbar extends SearToolbar {
   public destroy(): void {
     this.#disposeFormulaTrace?.();
     this.#disposeFormulaTrace = undefined;
-    this.#disposeCutEscape?.();
-    this.#disposeCutEscape = null;
     this.#disposeContextMenu?.();
     this.#disposeContextMenu = null;
     this.#disposeFilterHeaderPointer?.();
     this.#disposeFilterHeaderPointer = null;
-    this.#disposeGridStyleShortcut?.();
-    this.#disposeGridStyleShortcut = null;
     this.#contextMenu.close();
     this.#dropdownController?.destroy();
     this.#dropdownController = null;
@@ -530,18 +456,6 @@ export class WebToolbar extends SearToolbar {
     this.#disposeFormatPainter = null;
     this.#formulaAssist?.destroy();
     this.#formulaAssist = null;
-    this.#disposeFindShortcut?.();
-    this.#disposeFindShortcut = null;
-    this.#disposeCellFormatShortcut?.();
-    this.#disposeCellFormatShortcut = null;
-    this.#disposeFilterShortcut?.();
-    this.#disposeFilterShortcut = null;
-    this.#disposeDeleteShortcut?.();
-    this.#disposeDeleteShortcut = null;
-    this.#disposeGoToShortcut?.();
-    this.#disposeGoToShortcut = null;
-    this.#disposeHyperlinkShortcut?.();
-    this.#disposeHyperlinkShortcut = null;
     this.#disposeHistoryStatus?.();
     this.#disposeHistoryStatus = null;
     this.#disposeEditHistoryStatus?.();
@@ -603,6 +517,7 @@ export class WebToolbar extends SearToolbar {
 
     if (this.#commandBus) ensureSheetToolbarCommands(this.#commandBus, this.#searCore);
     const root = createReplicaToolbar(
+      this.#popovers,
       () => void 0,
       this.#handleReplicaSelection.bind(this),
       (label) => this.#canEvaluateDataValidationLabel(label),
@@ -631,6 +546,7 @@ export class WebToolbar extends SearToolbar {
       this.observations?.has(DropdownPickerRequest)
     ) {
       this.#dropdownController = new WebDropdownController(
+        this.#dropdownBindings,
         dropdownButton,
         this.#searCore.renderEngine.renderContext.getRoot(),
         this.platform,
@@ -658,6 +574,7 @@ export class WebToolbar extends SearToolbar {
     const checkboxButton = root.querySelector<HTMLButtonElement>('[data-testid="toolbar-checkbox"]');
     if (checkboxButton && this.#commandBus?.has(InsertCheckboxesCommand) && this.queries?.has(ReadCheckboxRangeQuery)) {
       this.#checkboxController = new WebCheckboxController(
+        this.#checkboxBindings,
         checkboxButton,
         this.#searCore.renderEngine.renderContext.getRoot(),
         this.platform,
@@ -669,6 +586,7 @@ export class WebToolbar extends SearToolbar {
     const eraser = root.querySelector<HTMLButtonElement>('[data-testid="toolbar-eraser"]');
     if (eraser && this.#commandBus?.has(ClearRangeStylesCommand) && this.queries?.has(GetSelection)) {
       this.#disposeClearStyle = bindWebClearStyle(
+        this.#clearStyleShortcut,
         eraser,
         this.#searCore.renderEngine.renderContext.getRoot(),
         this.platform,
@@ -684,6 +602,7 @@ export class WebToolbar extends SearToolbar {
       this.observations?.has(FormatPainterObservation)
     ) {
       this.#disposeFormatPainter = bindWebFormatPainter(
+        this.#painterShortcut,
         brush,
         this.#searCore.renderEngine.renderContext.getRoot(),
         this.platform,
@@ -863,6 +782,7 @@ export class WebToolbar extends SearToolbar {
     if (!this.#commitEditBeforeToolbarAction()) return;
     if (!this.#findReplaceDialog && this.#commandBus && this.queries) {
       this.#findReplaceDialog = new WebSheetFindReplaceDialog(
+        this.#findOverlay,
         this.#commandBus,
         this.queries,
         () => this.#getSelectionRange(),
@@ -1603,28 +1523,28 @@ export class WebToolbar extends SearToolbar {
     const actions: SheetContextAction[] = [];
     if (this.#commandBus.has(CopyRangeCommand))
       actions.push({
-        label: 'Copy',
+        label: 'sheet.menu.copy',
         run: () => {
           void this.#copy();
         },
       });
     if (this.#commandBus.has(CutRangeCommand))
       actions.push({
-        label: 'Cut',
+        label: 'sheet.menu.cut',
         run: () => {
           void this.#cut();
         },
       });
     if (this.#commandBus.has(PasteRangeCommand))
       actions.push({
-        label: 'Paste',
+        label: 'sheet.menu.paste',
         run: () => {
           void this.#paste();
         },
       });
     if (this.#commandBus.has(ClearRangeContentsCommand))
       actions.push({
-        label: 'Clear contents',
+        label: 'sheet.menu.clear',
         run: () => {
           if (this.queries?.has(IsCellEditingQuery) && this.queries.run(IsCellEditingQuery, void 0)) {
             if (!this.#commandBus?.has(CancelCellEditCommand)) return;
@@ -1637,45 +1557,45 @@ export class WebToolbar extends SearToolbar {
     if (isRowHeader) {
       const selection = { index: anchor[0], count: focus[0] - anchor[0] + 1 };
       if (this.#commandBus.has(HideSheetRowsCommand))
-        actions.push({ label: 'Hide rows', run: () => this.#commandBus?.run(HideSheetRowsCommand, selection) });
+        actions.push({ label: 'sheet.menu.hideRows', run: () => this.#commandBus?.run(HideSheetRowsCommand, selection) });
       if (
         this.#commandBus.has(UnhideSheetRowsCommand) &&
         rows.someStoredInRange(0, anchor[0], 0, focus[0], (size) => size === 0)
       ) {
-        actions.push({ label: 'Unhide rows', run: () => this.#commandBus?.run(UnhideSheetRowsCommand, selection) });
+        actions.push({ label: 'sheet.menu.unhideRows', run: () => this.#commandBus?.run(UnhideSheetRowsCommand, selection) });
       }
       if (this.#commandBus.has(InsertRowCommand))
         actions.push({
-          label: 'Insert rows above',
+          label: 'sheet.menu.insertRows',
           run: () => this.#commandBus?.run(InsertRowCommand, { index: anchor[0], count: focus[0] - anchor[0] + 1 }),
         });
       if (this.#commandBus.has(DeleteRowCommand))
         actions.push({
-          label: 'Delete rows',
+          label: 'sheet.menu.deleteRows',
           run: () => this.#commandBus?.run(DeleteRowCommand, { index: anchor[0], count: focus[0] - anchor[0] + 1 }),
         });
     } else if (isColumnHeader) {
       const selection = { index: anchor[1], count: focus[1] - anchor[1] + 1 };
       if (this.#commandBus.has(HideSheetColumnsCommand))
-        actions.push({ label: 'Hide columns', run: () => this.#commandBus?.run(HideSheetColumnsCommand, selection) });
+        actions.push({ label: 'sheet.menu.hideColumns', run: () => this.#commandBus?.run(HideSheetColumnsCommand, selection) });
       if (
         this.#commandBus.has(UnhideSheetColumnsCommand) &&
         columns.someStoredInRange(0, anchor[1], 0, focus[1], (size) => size === 0)
       ) {
-        actions.push({ label: 'Unhide columns', run: () => this.#commandBus?.run(UnhideSheetColumnsCommand, selection) });
+        actions.push({ label: 'sheet.menu.unhideColumns', run: () => this.#commandBus?.run(UnhideSheetColumnsCommand, selection) });
       }
       if (this.#commandBus.has(InsertColumnCommand))
         actions.push({
-          label: 'Insert columns left',
+          label: 'sheet.menu.insertColumns',
           run: () => this.#commandBus?.run(InsertColumnCommand, { index: anchor[1], count: focus[1] - anchor[1] + 1 }),
         });
       if (this.#commandBus.has(DeleteColumnCommand))
         actions.push({
-          label: 'Delete columns',
+          label: 'sheet.menu.deleteColumns',
           run: () => this.#commandBus?.run(DeleteColumnCommand, { index: anchor[1], count: focus[1] - anchor[1] + 1 }),
         });
     } else if (this.#commandBus.has(SetRangeCellFormatCommand)) {
-      actions.push({ label: 'Format cells', run: () => this.#openCellFormatDialog() });
+      actions.push({ label: 'sheet.menu.format', run: () => this.#openCellFormatDialog() });
     }
     this.#contextMenu.open(event.clientX, event.clientY, actions);
   }

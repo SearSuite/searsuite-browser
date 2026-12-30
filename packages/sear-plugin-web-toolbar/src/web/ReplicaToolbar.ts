@@ -1,3 +1,4 @@
+import { type WebToolbarPanel } from './WebToolbarBindings';
 import { createReplicaInsertMenu, INSERT_MENU_ICONS } from './ReplicaInsertMenu';
 import { createReplicaToolbarPopovers } from './ReplicaToolbarPopovers';
 import { DESIGNED_TOOLBAR_ICONS } from './DesignedToolbarIcons';
@@ -385,17 +386,19 @@ const groups: readonly ReplicaToolbarGroup[] = [
 
 /** Builds the static DingTalk-style double-line toolbar replica without wiring commands. */
 export function createReplicaToolbar(
+  overlay: WebToolbarPanel,
   onUnavailableAction: () => void,
   onSelect?: ReplicaToolbarSelectionHandler,
   isDataValidationKindAvailable?: (label: string) => boolean,
-  restoreFocusAfterEscape?: (anchor: HTMLElement) => void,
+  restoreFocus?: (anchor: HTMLElement) => void,
 ): HTMLElement {
   return createReplicaToolbarFromGroups(
+    overlay,
     groups,
     onUnavailableAction,
     onSelect,
     isDataValidationKindAvailable,
-    restoreFocusAfterEscape,
+    restoreFocus,
   );
 }
 
@@ -406,21 +409,23 @@ export function createReplicaToolbar(
  * configuration. Production hosts should mount `WebToolbar`, which uses command-backed groups.
  */
 export function createReplicaToolbarForTesting(
+  overlay: WebToolbarPanel,
   testGroups: readonly ReplicaToolbarGroup[],
   onUnavailableAction: () => void,
 ): HTMLElement {
-  return createReplicaToolbarFromGroups(testGroups, onUnavailableAction);
+  return createReplicaToolbarFromGroups(overlay, testGroups, onUnavailableAction);
 }
 
 function createReplicaToolbarFromGroups(
+  overlay: WebToolbarPanel,
   toolbarGroups: readonly ReplicaToolbarGroup[],
   onUnavailableAction: () => void,
   onSelect?: ReplicaToolbarSelectionHandler,
   isDataValidationKindAvailable?: (label: string) => boolean,
-  restoreFocusAfterEscape?: (anchor: HTMLElement) => void,
+  restoreFocus?: (anchor: HTMLElement) => void,
 ): HTMLElement {
   const insertMenu = createReplicaInsertMenu(onUnavailableAction);
-  const toolbarPopovers = createReplicaToolbarPopovers(isDataValidationKindAvailable, restoreFocusAfterEscape);
+  const toolbarPopovers = createReplicaToolbarPopovers(overlay, isDataValidationKindAvailable, restoreFocus);
   const closeAllPopovers = (): void => {
     insertMenu.close();
     toolbarPopovers.close();

@@ -1,3 +1,7 @@
+import { Container, Scope } from '@searsuite/sear-foundation-di';
+import { EditorLifecycleStack, installPresentationPlugin, installPresentationPlugins } from '@searsuite/sear-assembly-plugin';
+import { FocusPlugin, ShortcutPlugin, KeyboardRouter } from '@searsuite/sear-render-input';
+import { WebKeyboardRouter } from '@searsuite/sear-browser-adapters';
 import type { Platform } from '@searsuite/sear-foundation-platform';
 import { createWorkbookDocumentState } from '@searsuite/sear-domain-workbook';
 import { createWorkbookEditor, type WorkbookSheetEditorFactoryInput } from '@searsuite/sear-assembly-workbook';
@@ -20,8 +24,8 @@ import {
 
 describe('WebBottomBar', () => {
   it('BUG-895 and BUG-1106 switch sheets only outside cell editing', () => {
-    const workbook = createWorkbook();
     const bottomBar = new WebBottomBar(createPlatform());
+    const workbook = createWorkbook(bottomBar);
     const target = document.createElement('div');
     const gridInput = document.createElement('input');
     gridInput.id = 'searTextInput';
@@ -88,8 +92,9 @@ describe('WebBottomBar', () => {
     } as unknown as jest.Mocked<Platform>;
   }
 
-  function createWorkbook() {
+  function createWorkbook(bar?: WebBottomBar) {
     return createWorkbookEditor({
+      presentationPlugins: bar ? [bar.createShortcutPlugin()] : [],
       adapters: {
         platform: class WorkbookTestPlatform {
           public warn(): void {}
@@ -108,7 +113,15 @@ describe('WebBottomBar', () => {
           'sheet-3': {} as SheetDocumentState,
         },
       }),
-      sheetEditorFactory(_input: WorkbookSheetEditorFactoryInput): SheetEditor {
+      sheetEditorFactory({ configuration }: WorkbookSheetEditorFactoryInput): SheetEditor {
+        const container = new Container();
+        const lifecycle = new EditorLifecycleStack();
+        lifecycle.add(() => container.reset());
+        container.registerInstance(WebKeyboardRouter.eventTargetSymbol, document);
+        container.register(KeyboardRouter.symbol, WebKeyboardRouter, Scope.Singleton);
+        installPresentationPlugin(container, FocusPlugin, undefined, lifecycle);
+        installPresentationPlugin(container, ShortcutPlugin, undefined, lifecycle);
+        installPresentationPlugins(container, lifecycle, configuration);
         return {
           commands: {
             has(definition: unknown) {
@@ -120,11 +133,68 @@ describe('WebBottomBar', () => {
           queries: new SheetQueryRegistry(),
           observations: {} as SheetEditor['observations'],
           services: {} as SheetEditor['services'],
-          destroy(): void {},
+          destroy(): void { lifecycle.dispose(); },
         };
       },
     });
   }
+
+  it('registers shortcuts once per Sheet and keeps independent tab controls and host input native', () => {
+    const bar = new WebBottomBar(createPlatform());
+    const workbook = createWorkbook(bar);
+    const target = document.createElement('div');
+    const grid = document.createElement('div');
+    grid.setAttribute('role', 'grid');
+    grid.tabIndex = 0;
+    const input = document.createElement('input');
+    document.body.append(target, grid, input);
+    const createSheetState = jest.fn(() => ({} as SheetDocumentState));
+    const mount = () => bar.mount(target, { workbook: { editor: workbook, createSheetState } });
+    const add = () => {
+      const key = new KeyboardEvent('keydown', { key: 'F11', shiftKey: true, cancelable: true, bubbles: true });
+      document.activeElement!.dispatchEvent(key);
+      return key.defaultPrevented;
+    };
+    try {
+      mount();
+      mount();
+      input.focus();
+      expect(add()).toBe(false);
+      target.querySelector<HTMLElement>('[data-sheet-id="sheet-1"]')!.focus();
+      expect(add()).toBe(false);
+      expect(createSheetState).not.toHaveBeenCalled();
+      grid.focus();
+      expect(add()).toBe(true);
+      expect(createSheetState).toHaveBeenCalledTimes(1);
+      expect(workbook.sheets.getActiveId()).toBe('sheet-4');
+      expect(add()).toBe(true);
+      expect(createSheetState).toHaveBeenCalledTimes(2);
+      expect(workbook.sheets.getActiveId()).toBe('sheet-5');
+    } finally {
+      bar.destroy();
+      workbook.destroy();
+    }
+  });
+
+  it('does not attach global keyboard handlers when only the bottom bar is mounted', () => {
+    const bar = new WebBottomBar(createPlatform());
+    const workbook = createWorkbook();
+    const target = document.createElement('div');
+    const input = document.createElement('input');
+    input.id = 'searTextInput';
+    document.body.append(target, input);
+    try {
+      bar.mount(target, { workbook: { editor: workbook } });
+      input.focus();
+      const key = new KeyboardEvent('keydown', { key: 'PageDown', ctrlKey: true, cancelable: true, bubbles: true });
+      input.dispatchEvent(key);
+      expect(key.defaultPrevented).toBe(false);
+      expect(workbook.sheets.getActiveId()).toBe('sheet-1');
+    } finally {
+      bar.destroy();
+      workbook.destroy();
+    }
+  });
 
   it('mounts the bottom sheet tab/status bar replica', () => {
     const platform = createPlatform();

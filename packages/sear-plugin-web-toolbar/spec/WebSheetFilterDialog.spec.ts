@@ -13,7 +13,7 @@ import {
 } from '@searsuite/sear-plugin-filter';
 import { WebSheetFilterDialog } from '../src/web/WebSheetFilterDialog';
 import { SheetSortDirection, SortSheetRangeCommand } from '@searsuite/sear-plugin-sort';
-import { WebKeyboardRouter } from '@searsuite/sear-browser-adapters';
+import { createWebToolbarPresentation } from './createWebToolbarPresentation';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
 
 const definition: SheetFilterDefinition = {
@@ -375,9 +375,8 @@ describe('WebSheetFilterDialog', () => {
 
   it('BUG-562 keeps search-field Tab inside the filter dialog', () => {
     const onTab = jest.fn();
-    const router = new WebKeyboardRouter(document);
-    router.subscribe({ onTab });
-    router.startListener();
+    const [, , , shortcuts] = createWebToolbarPresentation();
+    const release = shortcuts.bind('test.tab', 10, { onTab });
     try {
       open();
       const search = document.querySelector<HTMLInputElement>('[aria-label="Search filter values"]')!;
@@ -390,7 +389,7 @@ describe('WebSheetFilterDialog', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
       expect(onTab).toHaveBeenCalledWith(false);
     } finally {
-      router.stopListener();
+      release();
     }
   });
 

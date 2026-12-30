@@ -1,3 +1,4 @@
+import { type WebToolbarBindings, type WebToolbarPanel } from './WebToolbarBindings';
 import { CommandExecutionPhase, SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { FormulaRecalculationCompletedEventType } from '@searsuite/sear-domain-formula-engine';
 import {
@@ -22,6 +23,12 @@ export class WebSheetFindReplaceDialog {
   readonly #queries: SheetQueryRegistry;
   readonly #selection: () => Selection;
   readonly #platform: Platform;
+  /** The find panel stays open while the user navigates search results in the grid. */
+  public static register(bindings: WebToolbarBindings): WebToolbarPanel {
+    return bindings.panel('sheet.findReplace');
+  }
+
+  readonly #overlay: WebToolbarPanel;
   readonly #focusGrid: (() => void) | undefined;
   readonly #observations: ObservationRegistry | undefined;
   readonly #selections: (() => Selections) | undefined;
@@ -40,6 +47,7 @@ export class WebSheetFindReplaceDialog {
   readonly #listenerDisposers: Array<() => void> = [];
 
   constructor(
+    overlay: WebToolbarPanel,
     commands: SheetCommandBus,
     queries: SheetQueryRegistry,
     selection: () => Selection,
@@ -49,6 +57,7 @@ export class WebSheetFindReplaceDialog {
     selections?: () => Selections,
     matchRect?: (match: SheetFindMatch) => ScreenRect | null,
   ) {
+    this.#overlay = overlay;
     this.#commands = commands;
     this.#queries = queries;
     this.#selection = selection;
@@ -81,13 +90,7 @@ export class WebSheetFindReplaceDialog {
     document.body.appendChild(root);
     this.#root = root;
     this.#selectedRanges = this.#currentSelections();
-    this.#listenerDisposers.push(this.#platform.addEventListener(document, 'keydown', (event) => {
-      const key = event as KeyboardEvent;
-      if (key.key !== 'Escape' || !this.#root) return;
-      key.preventDefault();
-      key.stopPropagation();
-      this.#close();
-    }, { capture: true }));
+    this.#overlay.open(() => this.#remove(), () => this.#focusGrid?.(), root);
     this.#listenerDisposers.push(this.#platform.addEventListener(root, 'click', (event) => this.#handleClick(event as MouseEvent)));
     this.#listenerDisposers.push(this.#platform.addEventListener(window, 'resize', () => {
       const match = this.#currentMatch();
@@ -129,6 +132,10 @@ export class WebSheetFindReplaceDialog {
   }
 
   destroy(): void {
+    this.#overlay.close();
+  }
+
+  #remove(): void {
     while (this.#listenerDisposers.length) this.#listenerDisposers.pop()?.();
     this.#root?.remove();
     this.#style?.remove();
@@ -145,8 +152,7 @@ export class WebSheetFindReplaceDialog {
   }
 
   #close(): void {
-    this.destroy();
-    this.#focusGrid?.();
+    this.#overlay.close(true);
   }
 
   #findInput(): HTMLInputElement { return this.#field<HTMLInputElement>('find'); }

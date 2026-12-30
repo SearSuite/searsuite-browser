@@ -17,4 +17,4 @@ export { ensureSheetToolbarCommands, registerSheetToolbarCommands } from './Shee
 export { WebControlEventScope } from './web/WebControlEventScope';
 
 export { createCellFillPalette } from './web/ReplicaToolbarPopovers';
-export { WebCellBorderMenu } from './web/WebCellBorderMenu';
+export { WebCellBorderMenu, WebCellBorderPanel } from './web/WebCellBorderMenu';

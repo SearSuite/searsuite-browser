@@ -1,3 +1,4 @@
+import { type WebToolbarBindings, type WebToolbarShortcut } from './WebToolbarBindings';
 import { CommitCellEditCommand, IsCellEditingQuery } from '@searsuite/sear-plugin-cell-editor';
 import { type SheetCommandBus, type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { type Platform } from '@searsuite/sear-foundation-platform';
@@ -12,8 +13,14 @@ import {
   type FormatPainterState,
 } from '@searsuite/sear-plugin-format-painter';
 
+/** Reserve the feature shortcut before the toolbar DOM is mounted. */
+export function registerWebFormatPainter(bindings: WebToolbarBindings): WebToolbarShortcut {
+  return bindings.shortcut('sheet.formatPainter', 120);
+}
+
 /** Host-only pointer/key binding; plugin commands own all format behavior. */
 export function bindWebFormatPainter(
+  shortcut: WebToolbarShortcut,
   button: HTMLButtonElement,
   surface: unknown,
   platform: Platform,
@@ -23,6 +30,7 @@ export function bindWebFormatPainter(
 ): () => void {
   let state: FormatPainterState = { mode: null, source: null };
   let pressed = false;
+  let ownsFocus = false;
   let disposed = false;
   button.disabled = false;
   button.classList.remove('disabled');
@@ -48,6 +56,7 @@ export function bindWebFormatPainter(
   const disposers = [
     observations.subscribe(FormatPainterObservation, update),
     platform.addEventListener(button, 'click', (event) => {
+      ownsFocus = true;
       const click = event as MouseEvent;
       click.stopPropagation();
       if (click.detail > 1) return;
@@ -56,6 +65,7 @@ export function bindWebFormatPainter(
     }),
     platform.addEventListener(button, 'dblclick', (event) => {
       (event as MouseEvent).stopPropagation();
+      ownsFocus = true;
       activate(FormatPainterMode.Persistent);
     }),
     platform.addEventListener(surface, 'mousedown', (event) => {
@@ -76,19 +86,16 @@ export function bindWebFormatPainter(
       },
       { capture: true },
     ),
-    platform.addEventListener(
-      document,
-      'keydown',
-      (event) => {
-        if ((event as KeyboardEvent).key === 'Escape' && state.mode) {
-          pressed = false;
-          commands.run(CancelFormatPainterCommand, void 0);
-          (event as KeyboardEvent).preventDefault();
-          (event as KeyboardEvent).stopPropagation();
-        }
-      },
-      { capture: true },
-    ),
+    platform.addEventListener(document, 'mousedown', (event) => {
+      const target = (event as MouseEvent).target;
+      ownsFocus = target instanceof Node && (button.contains(target) || (surface instanceof Node && surface.contains(target)));
+    }, { capture: true }),
+    shortcut(({ key }) => {
+      if (key !== 'Escape' || !state.mode || !ownsFocus) return false;
+      pressed = false;
+      commands.run(CancelFormatPainterCommand, void 0);
+      return true;
+    }),
   ];
   return () => {
     if (disposed) return;

@@ -7,6 +7,7 @@ import { WebEventRegistrar } from './sear-render-event-engine/WebEventRegistrar'
 import { WebKeyboardRouter } from './sear-render-input/WebKeyboardRouter';
 import { WebPointerCapture } from './sear-render-input/WebPointerCapture';
 import { WebTextInput } from './sear-render-input/WebTextInput';
+import { WebScrollGestureAdapter } from './sear-render-scroll/WebScrollGestureAdapter';
 import { WebScroller } from './sear-render-scroll/WebScroller';
 
 /** Shared browser environment bindings for an editor-owned render surface. */
@@ -17,6 +18,7 @@ export function createWebEditorAdapters(
   return {
     platform: WebPlatform,
     scroller: WebScroller,
+    scrollGestures: WebScrollGestureAdapter,
     eventRegistrar: WebEventRegistrar,
     textInput: WebTextInput,
     keyboardRouter: WebKeyboardRouter,

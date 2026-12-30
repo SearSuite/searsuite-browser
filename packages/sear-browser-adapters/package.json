@@ -20,6 +20,7 @@
     "compile": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@searsuite/sear-render": "workspace:*",
     "@searsuite/sear-assembly-setup": "workspace:*",
     "@searsuite/sear-domain-collaboration": "workspace:*",
     "@searsuite/sear-domain-commands": "workspace:*",

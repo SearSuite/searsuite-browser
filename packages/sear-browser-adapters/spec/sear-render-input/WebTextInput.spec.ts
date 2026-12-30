@@ -2,6 +2,7 @@ import { KeyboardKey } from "@searsuite/sear-foundation-keymap";
 
 import { WebTextInput } from "../../src";
 import { TextInputKind } from "@searsuite/sear-domain-commands";
+import { ClipboardPlugin, FocusPlugin, ShortcutPlugin } from "@searsuite/sear-render-input";
 
 function getHiddenInput(): HTMLInputElement {
   const input = document.getElementById("searTextInput");
@@ -50,7 +51,7 @@ describe("WebTextInput", () => {
     jest.restoreAllMocks();
   });
 
-  it("forwards typed and pasted text, preserves unowned cuts, and tears down its DOM element", () => {
+  it("forwards typed text, leaves unowned clipboard events native, and tears down its DOM element", () => {
     const textInput = new WebTextInput();
     const onTextInput = jest.fn();
     const onDelete = jest.fn();
@@ -69,14 +70,11 @@ describe("WebTextInput", () => {
       kind: TextInputKind.Text,
       text: "hello",
     });
-    expect(onTextInput).toHaveBeenNthCalledWith(2, {
-      kind: TextInputKind.Text,
-      text: " pasted ",
-    });
+    expect(onTextInput).toHaveBeenCalledTimes(1);
     expect(onDelete).not.toHaveBeenCalled();
     expect(input.value).toBe("");
-    expect(paste.defaultPrevented).toBe(true);
-    expect(cut.defaultPrevented).toBe(true);
+    expect(paste.defaultPrevented).toBe(false);
+    expect(cut.defaultPrevented).toBe(false);
 
     textInput.stopListener();
     expect(document.getElementById("searTextInput")).toBeNull();
@@ -96,7 +94,9 @@ describe("WebTextInput", () => {
     const textInput = new WebTextInput();
     const onDelete = jest.fn();
     const setData = jest.fn();
-    textInput.subscribe({ onCut: () => "beta", onDelete });
+    const release = textInput.subscribeClipboard({
+      onCut: () => ({ data: { formats: { "text/plain": "beta" } }, commit: onDelete }),
+    });
     textInput.startListener();
     const event = new Event("cut", { bubbles: true, cancelable: true });
     Object.defineProperty(event, "clipboardData", { value: { setData } });
@@ -105,7 +105,7 @@ describe("WebTextInput", () => {
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(event.defaultPrevented).toBe(true);
 
-    textInput.subscribe({ onCut: () => "" });
+    release();
     getHiddenInput().dispatchEvent(event);
     expect(onDelete).toHaveBeenCalledTimes(1);
     textInput.stopListener();
@@ -114,20 +114,37 @@ describe("WebTextInput", () => {
   it("BUG-108 sends a grid paste to the committed paste handler while preserving edit-mode paste", () => {
     const textInput = new WebTextInput();
     const onTextInput = jest.fn();
-    const onPaste = jest.fn(() => true);
-    textInput.subscribe({ onTextInput, onPaste });
+    const onPaste = jest.fn();
+    const focus = new FocusPlugin(textInput);
+    const shortcuts = new ShortcutPlugin(focus);
+    const clipboard = new ClipboardPlugin(focus, shortcuts, textInput);
+    focus.initialize();
+    shortcuts.initialize();
+    clipboard.initialize();
+    focus.registerText("text", { onTextInput });
+    clipboard.register({ key: "grid", priority: 0, handlers: { onPaste } });
+    clipboard.register({
+      key: "draft",
+      priority: 10,
+      scope: "draft",
+      handlers: { onPaste: data => onTextInput({ kind: TextInputKind.Text, text: data.formats["text/plain"] }) },
+    });
     textInput.startListener();
     getHiddenInput().dispatchEvent(
       createClipboardEvent("paste", "paste-probe")
     );
-    expect(onPaste).toHaveBeenCalledWith("paste-probe");
+    expect(onPaste).toHaveBeenCalledWith({ formats: { "text/plain": "paste-probe" } });
     expect(onTextInput).not.toHaveBeenCalled();
-    onPaste.mockReturnValue(false);
+    focus.register({ key: "draft", priority: 10 });
     getHiddenInput().dispatchEvent(createClipboardEvent("paste", "edit-probe"));
+    expect(onPaste).toHaveBeenCalledTimes(1);
     expect(onTextInput).toHaveBeenCalledWith({
       kind: TextInputKind.Text,
       text: "edit-probe",
     });
+    clipboard.dispose();
+    shortcuts.dispose();
+    focus.dispose();
     textInput.stopListener();
   });
 

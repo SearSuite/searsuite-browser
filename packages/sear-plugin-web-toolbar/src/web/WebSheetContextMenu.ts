@@ -1,26 +1,60 @@
+import { type PresentationCommandBus } from '@searsuite/sear-assembly-commands';
+import { type I18nPlugin, type OverlayPlugin } from '@searsuite/sear-render';
+import { WebMenuOverlay } from './WebMenuOverlay';
 import { Platform } from '@searsuite/sear-foundation-platform';
 
+const messages = {
+  en: {
+    'sheet.menu.copy': 'Copy',
+    'sheet.menu.cut': 'Cut',
+    'sheet.menu.paste': 'Paste',
+    'sheet.menu.clear': 'Clear contents',
+    'sheet.menu.hideRows': 'Hide rows',
+    'sheet.menu.unhideRows': 'Unhide rows',
+    'sheet.menu.insertRows': 'Insert rows above',
+    'sheet.menu.deleteRows': 'Delete rows',
+    'sheet.menu.hideColumns': 'Hide columns',
+    'sheet.menu.unhideColumns': 'Unhide columns',
+    'sheet.menu.insertColumns': 'Insert columns left',
+    'sheet.menu.deleteColumns': 'Delete columns',
+    'sheet.menu.format': 'Format cells',
+  },
+  zh: {
+    'sheet.menu.copy': '复制',
+    'sheet.menu.cut': '剪切',
+    'sheet.menu.paste': '粘贴',
+    'sheet.menu.clear': '清空内容',
+    'sheet.menu.hideRows': '隐藏行',
+    'sheet.menu.unhideRows': '取消隐藏行',
+    'sheet.menu.insertRows': '在上方插入行',
+    'sheet.menu.deleteRows': '删除行',
+    'sheet.menu.hideColumns': '隐藏列',
+    'sheet.menu.unhideColumns': '取消隐藏列',
+    'sheet.menu.insertColumns': '在左侧插入列',
+    'sheet.menu.deleteColumns': '删除列',
+    'sheet.menu.format': '设置单元格格式',
+  },
+} as const;
+const menuKey = 'sheet.contextMenu';
+
 export interface SheetContextAction {
-  readonly label: string;
+  readonly label: keyof typeof messages.en;
   readonly run: () => void;
 }
 
 /** Browser menu for commands at a Sheet grid or header pointer location. */
 export class WebSheetContextMenu {
-  readonly #platform: Platform;
+  readonly #menu: WebMenuOverlay;
+  readonly #i18n: I18nPlugin;
+  readonly #releaseMessages: () => void;
 
-  #root: HTMLElement | null = null;
-  #disposeOutside: (() => void) | null = null;
-  #disposeKeydown: (() => void) | null = null;
-  #previousFocus: HTMLElement | null = null;
-
-  public constructor(platform: Platform) {
-    this.#platform = platform;
+  public constructor(platform: Platform, commands: PresentationCommandBus, overlays: OverlayPlugin, i18n: I18nPlugin) {
+    this.#i18n = i18n;
+    this.#releaseMessages = i18n.register({ key: menuKey, priority: 0, messages });
+    this.#menu = new WebMenuOverlay(menuKey, platform, commands, overlays);
   }
 
   public open(x: number, y: number, actions: readonly SheetContextAction[]): void {
-    this.close();
-    this.#previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const menu = document.createElement('div');
     menu.className = 'sear-sheet-context-menu';
     menu.setAttribute('role', 'menu');
@@ -28,50 +62,19 @@ export class WebSheetContextMenu {
       const button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('role', 'menuitem');
-      button.textContent = action.label;
-      button.addEventListener('click', () => { action.run(); this.close(true); });
+      button.textContent = this.#i18n.text(action.label);
+      button.addEventListener('click', () => { action.run(); this.#menu.close(true); });
       menu.appendChild(button);
     }
-    document.body.appendChild(menu);
-    menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 4))}px`;
-    menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 4))}px`;
-    this.#root = menu;
-    this.#disposeOutside = this.#platform.addEventListener(document, 'pointerdown', (event) => {
-      if (!menu.contains((event as Event).target as Node)) this.close();
-    });
-    this.#disposeKeydown = this.#platform.addEventListener(document, 'keydown', (event) => {
-      const key = event as KeyboardEvent;
-      if (!this.#root) return;
-      if (key.key === 'Escape') {
-        key.preventDefault();
-        key.stopPropagation();
-        this.close(true);
-      } else if (key.key === 'ArrowDown' || key.key === 'ArrowUp') {
-        const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
-        if (!items.length) return;
-        const index = items.indexOf(document.activeElement as HTMLButtonElement);
-        const next = (index + (key.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-        key.preventDefault();
-        key.stopPropagation();
-        items[next]?.focus();
-      }
-    });
-    const first = menu.querySelector<HTMLButtonElement>('[role="menuitem"]');
-    first?.focus({ preventScroll: true });
-    // The grid may reclaim focus after the contextmenu event finishes dispatching.
-    setTimeout(() => {
-      if (this.#root === menu) first?.focus({ preventScroll: true });
-    }, 0);
+    this.#menu.open(menu, { x, y });
   }
 
-  public close(restoreFocus = false): void {
-    this.#disposeOutside?.();
-    this.#disposeOutside = null;
-    this.#disposeKeydown?.();
-    this.#disposeKeydown = null;
-    this.#root?.remove();
-    this.#root = null;
-    if (restoreFocus && this.#previousFocus?.isConnected) this.#previousFocus.focus({ preventScroll: true });
-    this.#previousFocus = null;
+  public close(): void {
+    this.#menu.close();
+  }
+
+  public dispose(): void {
+    this.#menu.dispose();
+    this.#releaseMessages();
   }
 }

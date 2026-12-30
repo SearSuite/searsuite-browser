@@ -1,11 +1,18 @@
+import { type WebToolbarBindings, type WebToolbarShortcut } from './WebToolbarBindings';
 import { type SheetCommandBus, type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { type Platform } from '@searsuite/sear-foundation-platform';
 import { GetSelection, GetSelections } from '@searsuite/sear-plugin-selection';
 import { CommitCellEditCommand, IsCellEditingQuery } from '@searsuite/sear-plugin-cell-editor';
 import { ClearRangeStylesCommand } from '@searsuite/sear-plugin-clear-style';
 
+/** Reserve the feature shortcut before the toolbar DOM is mounted. */
+export function registerWebClearStyle(bindings: WebToolbarBindings): WebToolbarShortcut {
+  return bindings.shortcut('sheet.clearStyle', 120, true);
+}
+
 /** One-shot host action and scoped Ctrl/Cmd+Backslash binding for the active editor. */
 export function bindWebClearStyle(
+  shortcut: WebToolbarShortcut,
   button: HTMLButtonElement,
   surface: unknown,
   platform: Platform,
@@ -50,35 +57,12 @@ export function bindWebClearStyle(
       (event as MouseEvent).stopPropagation();
       clear();
     }),
-    platform.addEventListener(
-      document,
-      'keydown',
-      (event) => {
-        const key = event as KeyboardEvent;
-        if (key.defaultPrevented || !ownsFocus) return;
-        if (
-          !(key.ctrlKey || key.metaKey) ||
-          key.shiftKey ||
-          key.altKey ||
-          (key.code !== 'Backslash' && key.key !== '\\')
-        )
-          return;
-        const target = key.target;
-        // Host search/dialog fields retain their own shortcuts.
-        if (
-          target instanceof Element &&
-          target.closest('input,textarea,[contenteditable="true"]') &&
-          target.id !== 'searTextInput' &&
-          !(surface instanceof Element && surface.contains(target))
-        )
-          return;
-        if (!queries.run(GetSelection, void 0)) return;
-        key.preventDefault();
-        key.stopPropagation();
-        clear();
-      },
-      { capture: true },
-    ),
+    shortcut((key) => {
+      if (!ownsFocus || !(key.ctrlKey || key.metaKey) || key.shiftKey || key.altKey ||
+          (key.code !== 'Backslash' && key.key !== '\\') || !queries.run(GetSelection, void 0)) return false;
+      clear();
+      return true;
+    }),
   ];
   let disposed = false;
   return () => {

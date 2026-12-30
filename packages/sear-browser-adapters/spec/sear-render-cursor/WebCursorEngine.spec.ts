@@ -8,9 +8,9 @@ describe('WebCursorEngine', () => {
     engine.mount(target);
     engine.apply(CursorToken.Grab);
     expect(target.style.cursor).toBe('grab');
-    engine.override(CursorToken.Grabbing);
+    engine.apply(CursorToken.Grabbing);
     expect(target.style.cursor).toBe('grabbing');
-    engine.override(null);
+    engine.apply(CursorToken.Default);
     expect(target.style.cursor).toBe('default');
   });
   it('applies cursor presentation to an SVG render target', () => {
@@ -37,24 +37,6 @@ describe('WebCursorEngine', () => {
     engine.apply(token);
 
     expect(target.style.cursor).toContain(`") ${hotspot}, default`);
-  });
-
-  it('supports overriding the cursor', () => {
-    const target = document.createElement('div');
-    const engine = new WebCursorEngine();
-
-    engine.override(CursorToken.Text); // No host element yet
-
-    engine.mount(target);
-    engine.override(CursorToken.Text);
-    expect(target.style.cursor).toBe('text');
-
-    // Test apply skips if overridden
-    engine.apply(CursorToken.Default);
-    expect(target.style.cursor).toBe('text'); // Still text
-
-    engine.override(null); // Resets to default
-    expect(target.style.cursor).toBe('default');
   });
 
   it('supports custom tokens and unmounts properly', () => {
@@ -94,7 +76,7 @@ describe('WebCursorEngine', () => {
     expect(() => engine.unmount()).not.toThrow();
   });
 
-  it('falls back to default cursor for unknown tokens in apply and override', () => {
+  it('falls back to default cursor for unknown tokens', () => {
     const target = document.createElement('div');
     const engine = new WebCursorEngine();
     engine.mount(target);
@@ -102,9 +84,6 @@ describe('WebCursorEngine', () => {
     // clear out the previous token to force apply
     target.style.cursor = '';
     engine.apply('unknown-token' as CursorToken);
-    expect(target.style.cursor).toBe('default');
-
-    engine.override('unknown-override-token' as CursorToken);
     expect(target.style.cursor).toBe('default');
   });
 });

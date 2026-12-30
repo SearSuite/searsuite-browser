@@ -2,6 +2,19 @@
 
 Provides Web workbook tabs and Sheet structure controls. Pass an optional host-owned element to `new WebSheetTabBar(actions)` to display controls between Add Sheet and the sheet tabs.
 
+Pass the bottom bar’s shortcut plugin to the Workbook factory so each active Sheet owns one keyboard registration.
+
+```ts
+const bottomBar = new WebBottomBar(platform);
+const workbook = createWorkbookEditor({
+  ...options,
+  presentationPlugins: [bottomBar.createShortcutPlugin()],
+});
+bottomBar.mount(container, { workbook: { editor: workbook, createSheetState } });
+```
+
+With grid focus, Alt+Left/Right or Ctrl+PageUp/PageDown switches visible Sheets and Shift+F11 adds a Sheet. Native controls and cell editing retain their keyboard input. Call `bottomBar.destroy()` and `workbook.destroy()` when the host unmounts.
+
 [API reference](https://searsuite.com/docs/ref/#sear-plugin-web-sheet-tabbar)
 
 ## Repository

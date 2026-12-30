@@ -1,3 +1,4 @@
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import {
   CommandExecutionPhase,
   type SheetCommandBus,
@@ -8,6 +9,7 @@ import {
   CheckboxError,
   CheckboxErrorCode,
   InsertCheckboxesCommand,
+  ToggleCheckboxesCommand,
   ReadCheckboxRangeQuery,
 } from '@searsuite/sear-plugin-checkbox';
 import { GetSelection, GetSelections } from '@searsuite/sear-plugin-selection';
@@ -35,6 +37,8 @@ describe('WebCheckboxController', () => {
   ) {
     const button = document.createElement('button');
     const surface = document.createElement('div');
+    surface.tabIndex = 0;
+    surface.dataset['testid'] = 'sheet-surface';
     document.body.append(button, surface);
     const platform = {
       addEventListener(target: EventTarget, type: string, listener: EventListener, capture?: boolean) {
@@ -73,7 +77,7 @@ describe('WebCheckboxController', () => {
               mixed: false,
             },
     } as unknown as SheetQueryRegistry;
-    const controller = new WebCheckboxController(button, surface, platform, commands, queries);
+    const controller = new WebCheckboxController(WebCheckboxController.register(createWebToolbarBindings()), button, surface, platform, commands, queries);
     controllers.push(controller);
     button.focus();
     controller.open();
@@ -81,6 +85,23 @@ describe('WebCheckboxController', () => {
     if (!panel) throw new Error('Checkbox panel did not open.');
     return panel;
   }
+
+  it('allows Space on the grid after leaving settings while preserving the native checkbox control', () => {
+    const onRun = jest.fn();
+    const panel = open({ count: 1, onRun });
+    const surface = document.querySelector<HTMLElement>('[data-testid="sheet-surface"]')!;
+    const space = () => document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }),
+    );
+    expect(panel.contains(document.activeElement)).toBe(true);
+    expect(space()).toBe(true);
+    expect(onRun).not.toHaveBeenCalled();
+    surface.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    surface.focus();
+    expect(space()).toBe(false);
+    expect(onRun).toHaveBeenCalledWith(ToggleCheckboxesCommand, { anchor: [0, 0], focus: [0, 0] });
+    expect(panel.isConnected).toBe(true);
+  });
 
   it('BUG-871 disables bulk actions when the selection contains no checkboxes', () => {
     const panel = open();

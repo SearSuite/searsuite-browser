@@ -1,3 +1,6 @@
+import { PresentationCommandBus } from '@searsuite/sear-assembly-commands';
+import { CloseOverlayCommand, I18nPlugin, OpenOverlayCommand, OverlayPlugin } from '@searsuite/sear-render';
+import { EditorShortcutScope, ShortcutPlugin } from '@searsuite/sear-render-input';
 import { updateTextBlockChoice } from './DocTextBlockChoice';
 import {
   ReadDocTextBlockTypeQuery, SetDocTextBlockTypeCommand,
@@ -38,6 +41,8 @@ ${docActionPanelStyles}
 export class WebDocBlockHandlePlugin extends DocView {
   public static readonly symbol = Symbol.for('WebDocBlockHandlePlugin');
   #runtime!: DocViewRuntime;
+  #presentation!: PresentationCommandBus;
+  #i18n!: I18nPlugin;
   #sorting = false;
   #view: Element | undefined;
   #root: HTMLElement | undefined;
@@ -59,7 +64,7 @@ export class WebDocBlockHandlePlugin extends DocView {
   public constructor() { super(new PluginKey('WebDocBlockHandle')); }
 
   /** Mounts the grip and its contextual panel for this editor's DOM surface. */
-  public start({ runtime }: DocViewRuntimeContext): void {
+  public start({ container, runtime }: DocViewRuntimeContext): void {
     this.#runtime = runtime;
     const { queries, commands, observations, render } = runtime;
     const view = render.context.getRoot();
@@ -67,20 +72,47 @@ export class WebDocBlockHandlePlugin extends DocView {
       !commands.has(SelectDocSelectionGroupCommand)) return;
     this.#sorting = commands.has(HandleDocBlockGestureCommand) && queries.has(ReadDocBlockDragSourceQuery) &&
       queries.has(ReadDocBlockGestureQuery);
+    this.#presentation = container.resolve(PresentationCommandBus.symbol);
+    this.#i18n = container.resolve(I18nPlugin.symbol);
+    this.#disposers.push(
+      this.#i18n.register({ key: this.key.key, priority: 0, messages: {
+        en: { 'doc.block.actions': 'Block actions', 'doc.block.convert': 'Turn into' },
+        zh: { 'doc.block.actions': '块操作', 'doc.block.convert': '转换为' },
+      } }),
+      container.resolve<OverlayPlugin>(OverlayPlugin.symbol).register({
+        key: this.key.key, priority: 100,
+        onClose: () => {
+          if (this.#panel) this.#panel.hidden = true;
+          this.#grip?.setAttribute('aria-expanded', 'false');
+          this.#selectedDocument = undefined;
+        },
+        restoreFocus: () => this.#focusEditor(),
+      }),
+      container.resolve<ShortcutPlugin>(ShortcutPlugin.symbol).register({
+        key: this.key.key, priority: 200, scope: EditorShortcutScope,
+        handle: ({ key }) => {
+          if (key !== 'Escape' || !this.#drag) return false;
+          this.#cancel();
+          this.#focusEditor();
+          return true;
+        },
+      }),
+    );
     this.#view = view;
     const document = view.ownerDocument;
     const root = document.createElement('div');
     root.className = 'sear-doc-block-menu';
     root.hidden = true;
-    root.innerHTML = `<button type="button" class="sear-doc-block-grip" aria-label="Block actions" aria-haspopup="menu" aria-expanded="false">
+    root.innerHTML = `<button type="button" class="sear-doc-block-grip" aria-haspopup="menu" aria-expanded="false">
       ${docIcons.blockHandle}
-    </button><div class="sear-doc-action-panel" role="menu" aria-label="Block actions" hidden></div>`;
+    </button><div class="sear-doc-action-panel" role="menu" hidden></div>`;
     const style = document.createElement('style');
     style.textContent = styles;
     document.head.append(style);
     document.body.append(root);
     this.#root = root;
     this.#grip = root.querySelector('button')!;
+    this.#grip.setAttribute('aria-label', this.#i18n.text('doc.block.actions'));
     this.#panel = root.querySelector<HTMLElement>('[role=menu]')!;
     this.#style = style;
     this.#disposers.push(registerDocActionControl(root, view));
@@ -126,7 +158,6 @@ export class WebDocBlockHandlePlugin extends DocView {
       this.#pointer = undefined;
       this.#hide();
     }, true);
-    listen(document.defaultView!, 'keydown', this.#onEscape as EventListener, true);
     listen(document.defaultView!, 'resize', this.#schedule);
     listen(document.defaultView!, 'scroll', this.#schedule, true);
     this.#disposers.push(observations.subscribe(DocVirtualLayoutObservation, this.#schedule));
@@ -275,29 +306,20 @@ export class WebDocBlockHandlePlugin extends DocView {
     if (drag && this.#grip?.hasPointerCapture(drag.pointerId)) this.#grip.releasePointerCapture(drag.pointerId);
     if (drag) this.#schedule();
   };
-  #onEscape = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || !this.#drag && this.#panel?.hidden !== false) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    this.#cancel();
-    this.#close();
-    this.#focusEditor();
-  };
-
   #open(focus: boolean): void {
     const target = this.#target;
     if (!this.#panel || !this.#grip || !target?.selected) return;
     const commands = this.#runtime.commands.getRegisteredCommands();
     const actions = target.actions.filter((action) => commands.some((command) => command.id === action.commandId));
-    renderDocActionPanel(this.#panel, 'Block actions', actions, (action) => this.#execute(target, action));
+    renderDocActionPanel(this.#panel, this.#i18n.text('doc.block.actions'), actions, (action) => this.#execute(target, action));
     const { queries, commands: bus } = this.#runtime;
     if (bus.has(SetDocTextBlockTypeCommand) && queries.has(ReadDocTextBlockTypeQuery)) {
       const state = queries.run(ReadDocTextBlockTypeQuery, undefined);
       if (!target.path && state.enabled && state.choices.length > 1) {
         const label = this.#panel.ownerDocument.createElement('label');
-        label.textContent = 'Turn into';
+        label.textContent = this.#i18n.text('doc.block.convert');
         const select = label.ownerDocument.createElement('select');
-        select.setAttribute('aria-label', 'Turn into');
+        select.setAttribute('aria-label', this.#i18n.text('doc.block.convert'));
         updateTextBlockChoice(select, state);
         select.addEventListener('change', () => {
           const current = queries.run(ReadDocBlockInteractionQuery, target.path ?? target.index);
@@ -313,6 +335,7 @@ export class WebDocBlockHandlePlugin extends DocView {
         this.#panel.querySelector('button')?.before(label);
       }
     }
+    this.#presentation.run(OpenOverlayCommand, this.key.key);
     this.#panel.hidden = false;
     this.#grip.setAttribute('aria-expanded', 'true');
     this.#positionPanel();
@@ -340,9 +363,7 @@ export class WebDocBlockHandlePlugin extends DocView {
     positionDocActionPanel(this.#panel, rect, rect.right + gripGap);
   }
   #close(): void {
-    if (this.#panel) this.#panel.hidden = true;
-    this.#grip?.setAttribute('aria-expanded', 'false');
-    this.#selectedDocument = undefined;
+    if (this.#panel?.hidden === false) this.#presentation.run(CloseOverlayCommand, { key: this.key.key });
   }
   #hide(): void {
     this.#root?.removeAttribute('data-drag-level');

@@ -1,3 +1,4 @@
+import { type WebToolbarBindings, type WebToolbarPanel } from './WebToolbarBindings';
 
 type ReplicaPopoverMenuItem =
   | {
@@ -264,6 +265,11 @@ const popoverDefinitions: Readonly<Record<string, ReplicaPopoverDefinition>> = {
   },
 };
 
+/** A toolbar menu and its submenus share one Escape and focus boundary. */
+export function registerReplicaToolbarPopovers(bindings: WebToolbarBindings): WebToolbarPanel {
+  return bindings.panel('sheet.toolbarPopovers');
+}
+
 /**
  * Builds the static toolbar popover controller for menu-like replica controls.
  *
@@ -271,8 +277,9 @@ const popoverDefinitions: Readonly<Record<string, ReplicaPopoverDefinition>> = {
  * callbacks are forwarded to the toolbar host, which owns command dispatch.
  */
 export function createReplicaToolbarPopovers(
+  overlay: WebToolbarPanel,
   isDataValidationKindAvailable?: (label: string) => boolean,
-  restoreFocusAfterEscape: (anchor: HTMLElement) => void = (anchor) => anchor.focus(),
+  restoreFocus: (anchor: HTMLElement) => void = (anchor) => anchor.focus(),
 ): {
   readonly close: () => void;
   readonly open: (
@@ -290,18 +297,12 @@ export function createReplicaToolbarPopovers(
     close();
   }
 
-  function onDocumentKeyDown(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || !layer) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const anchor = anchorElement;
-    close();
-    if (anchor) restoreFocusAfterEscape(anchor);
+  function close(): void {
+    overlay.close();
   }
 
-  function close(): void {
+  function remove(): void {
     document.removeEventListener('pointerdown', onDocumentPointerDown, true);
-    document.removeEventListener('keydown', onDocumentKeyDown, true);
     if (layer?.parentNode) {
       layer.parentNode.removeChild(layer);
     }
@@ -334,11 +335,14 @@ export function createReplicaToolbarPopovers(
     const nextLayer = document.createElement('div');
     nextLayer.id = `sear-toolbar-popovers-${++nextPopoverId}`;
     nextLayer.className = 'sear-toolbar-popovers';
-    nextLayer.addEventListener('keydown', (event) => handleMenuKeyDown(event, anchor, close, restoreFocusAfterEscape));
+    nextLayer.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') overlay.handleEscape(event);
+      else handleMenuKeyDown(event, anchor, close);
+    });
     document.body.appendChild(nextLayer);
     layer = nextLayer;
     document.addEventListener('pointerdown', onDocumentPointerDown, true);
-    document.addEventListener('keydown', onDocumentKeyDown, true);
+    overlay.open(remove, () => restoreFocus(anchor));
     anchor.setAttribute('aria-haspopup', definition.kind === 'menu' ? 'menu' : 'dialog');
     anchor.setAttribute('aria-expanded', 'true');
     anchor.setAttribute('aria-controls', nextLayer.id);
@@ -346,7 +350,9 @@ export function createReplicaToolbarPopovers(
     const selectedLabel = key === 'numberFormat'
       ? anchor.querySelector<HTMLElement>('.wd3-select-normal-value')?.textContent?.trim()
       : undefined;
-    const popover = renderDefinition(key, definition, 0, onSelect, close, selectedLabel);
+    // A swatch keeps the trigger focused. Hand focus back to the editor before Enter can reopen the palette.
+    const closeAfterSelection = definition.kind === 'palette' ? () => overlay.close(true) : close;
+    const popover = renderDefinition(key, definition, 0, onSelect, closeAfterSelection, selectedLabel);
     nextLayer.appendChild(popover);
     placePopover(popover, anchorRect.left, anchorRect.bottom + 6);
     if (definition.kind === 'menu') focusFirstMenuItem(popover);
@@ -598,7 +604,6 @@ function handleMenuKeyDown(
   event: KeyboardEvent,
   anchor: HTMLElement,
   close: () => void,
-  restoreFocusAfterEscape: (anchor: HTMLElement) => void,
 ): void {
   const current = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[role="menuitem"]') : null;
   const menu = current?.closest<HTMLElement>('[role="menu"]');
@@ -642,12 +647,7 @@ function handleMenuKeyDown(
     current.click();
     return;
   }
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    event.stopPropagation();
-    close();
-    restoreFocusAfterEscape(anchor);
-  } else if (event.key === 'Tab') {
+  if (event.key === 'Tab') {
     close();
     anchor.focus();
   }

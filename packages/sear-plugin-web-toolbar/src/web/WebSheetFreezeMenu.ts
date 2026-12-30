@@ -1,5 +1,7 @@
+import { type OverlayPlugin } from '@searsuite/sear-render';
+import { WebMenuOverlay } from './WebMenuOverlay';
 import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
-import { type SheetCommandBus } from '@searsuite/sear-assembly-commands';
+import { type PresentationCommandBus, type SheetCommandBus } from '@searsuite/sear-assembly-commands';
 import { SetSheetRowsFixedCommand, type FixedRowMatrix } from '@searsuite/sear-plugin-fixed-row';
 import { SetSheetFreezeCommand, type SheetFreezeState } from '@searsuite/sear-plugin-freeze';
 import { Platform } from '@searsuite/sear-foundation-platform';
@@ -12,14 +14,10 @@ interface SheetFreezeSelection {
 
 /** Web-only menu for the two independent freeze and fixed-row capabilities. */
 export class WebSheetFreezeMenu {
-  readonly #platform: Platform;
+  readonly #menu: WebMenuOverlay;
 
-  #root: HTMLElement | null = null;
-  #disposeOutside: (() => void) | null = null;
-  #disposeKeydown: (() => void) | null = null;
-
-  public constructor(platform: Platform) {
-    this.#platform = platform;
+  public constructor(platform: Platform, presentation: PresentationCommandBus, overlays: OverlayPlugin) {
+    this.#menu = new WebMenuOverlay('sheet.freezeMenu', platform, presentation, overlays);
   }
 
   public open(
@@ -80,40 +78,14 @@ export class WebSheetFreezeMenu {
         () => commands.run(SetSheetRowsFixedCommand, { index: firstRow, count, fixed: false }));
     }
 
-    document.body.appendChild(menu);
-    const rect = anchor.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - menu.offsetHeight - 8))}px`;
-    this.#root = menu;
-    this.#disposeOutside = this.#platform.addEventListener(document, 'pointerdown', (event) => {
-      if (!menu.contains((event as PointerEvent).target as Node) && !anchor.contains((event as PointerEvent).target as Node)) {
-        this.close();
-      }
-    });
-    this.#disposeKeydown = this.#platform.addEventListener(document, 'keydown', (event) => {
-      const key = (event as KeyboardEvent).key;
-      if (key === 'Escape') {
-        this.close();
-        anchor.focus({ preventScroll: true });
-        return;
-      }
-      if ((key !== 'ArrowDown' && key !== 'ArrowUp') || !menu.contains((event as KeyboardEvent).target as Node))
-        return;
-      const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
-      const current = items.indexOf(document.activeElement as HTMLButtonElement);
-      const next = (current + (key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-      items[next]?.focus();
-      (event as KeyboardEvent).preventDefault();
-    });
-    menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    this.#menu.open(menu, anchor);
   }
 
   public close(): void {
-    this.#disposeOutside?.();
-    this.#disposeOutside = null;
-    this.#disposeKeydown?.();
-    this.#disposeKeydown = null;
-    this.#root?.remove();
-    this.#root = null;
+    this.#menu.close();
+  }
+
+  public dispose(): void {
+    this.#menu.dispose();
   }
 }

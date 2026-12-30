@@ -2,14 +2,18 @@
 
 Provides Web toolbar controls for standalone rich-document editing.
 
+## Table and block menus
+
+Add `WebDocTableMenu` to `createDocEditor({ viewExtensions: [WebDocTableMenu] })` for native Doc tables and embedded Sheet tables. The editor mounts and disposes the control. The menu reads table action descriptors and anchor bounds through Doc queries and executes the selected command. It anchors cell actions inside the selection and row or column actions in the corresponding header. Registered actions appear in the menu without renderer-specific changes.
+
+Pass `{ tableBlockActions: true }` to `WebDocToolbar` to enable its keyboard-accessible table size picker. Confirmation invokes the registered Doc insertion command. The table menu exposes the registered whole-table deletion action.
+
+Add `WebDocBlockHandlePlugin` to the same `viewExtensions` array to show the block grip and open the node's action menu. Add `DocBlockSortView` from `@searsuite/sear-assembly-setup` to enable drag sorting. The grip forwards pointer gestures through typed commands.
+
+Both menus contribute labels to the editor's `I18nPlugin` and register with its `OverlayPlugin`. Escape closes the active panel and restores editor focus.
+
 [API reference](https://searsuite.com/docs/ref/#sear-plugin-web-doc-toolbar)
 
 ## Repository
 
 Repository: [searsuite-browser/packages/sear-plugin-web-doc-toolbar](https://github.com/SearSuite/searsuite-browser/tree/main/packages/sear-plugin-web-doc-toolbar).
-
-`WebDocTableMenu` is an optional contextual control shared by native Doc tables and embedded Sheet tables. Construct it with the assembled Doc editor, call `mount()` to attach it to the editor's Web surface, and call `destroy()` before destroying the editor. It reads the table action descriptors and action anchor bounds through Doc queries and executes the registered semantic commands. Cell selections anchor the trigger within the selection; row and column selections anchor it inside the corresponding header. The contextual menu exposes the shared insertion and deletion commands, including batch operations, and displays destructive actions using the action descriptor. New registered table action contributions appear in the menu without renderer-specific UI changes.
-
-Hosts can pass `{ tableBlockActions: true }` to `WebDocToolbar` and `WebDocTableMenu` to expose whole-table operations. The toolbar opens a keyboard-accessible row and column size picker and invokes the registered Doc insertion command on confirmation. The menu exposes the registered whole-table deletion action. Both controls use the same document commands regardless of the chosen table rendering implementation.
-
-Add `WebDocBlockHandlePlugin` to `createDocEditor({ viewExtensions })` to show the left-hand block grip and open the node-contributed action menu. Add `DocBlockSortView` from `@searsuite/sear-assembly-setup` to the same list to enable drag sorting. The grip forwards pointer gestures through typed commands and dispatches the action selected from the block's registered menu. The editor owns the lifecycle of both extensions.

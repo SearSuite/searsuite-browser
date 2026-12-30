@@ -29,6 +29,7 @@ export {
   type WebTextShaperContext,
 } from "./web/sear-render-metrics/WebTextShaperContext";
 export { WebTextShaperError } from "./web/sear-render-metrics/WebTextShaperError";
+export { WebScrollGestureAdapter } from "./web/sear-render-scroll/WebScrollGestureAdapter";
 export { WebScroller } from "./web/sear-render-scroll/WebScroller";
 export { WebSocketTransport } from "./web/sear-plugin-collab/WebSocketTransport";
 

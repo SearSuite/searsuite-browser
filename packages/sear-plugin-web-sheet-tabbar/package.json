@@ -21,6 +21,8 @@
     "prepublishOnly": "pnpm run build"
   },
   "dependencies": {
+    "@searsuite/sear-render-input": "workspace:*",
+    "@searsuite/sear-assembly-plugin": "workspace:*",
     "@searsuite/sear-assembly-sheet-state": "workspace:*",
     "@searsuite/sear-assembly-workbook": "workspace:*",
     "@searsuite/sear-assembly-workbook-kernel": "workspace:*",

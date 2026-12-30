@@ -1,3 +1,5 @@
+import { registerWebClearStyle } from '../src/web/WebClearStyleBinding';
+import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import { LocalActionCommand, SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { WebPlatform } from '@searsuite/sear-browser-adapters';
 import { GetSelection, GetSelections } from '@searsuite/sear-plugin-selection';
@@ -28,7 +30,8 @@ it('supports button and scoped Ctrl/Cmd+Backslash, commits active editing and re
   const surface = document.createElement('div');
   const button = document.createElement('button');
   document.body.append(surface, button);
-  const dispose = bindWebClearStyle(button, surface, new WebPlatform(), commands, queries);
+  const shortcut = registerWebClearStyle(createWebToolbarBindings());
+  const dispose = bindWebClearStyle(shortcut, button, surface, new WebPlatform(), commands, queries);
   button.click();
   expect(apply).toHaveBeenCalledWith({ anchor: [0, 0], focus: [1, 1] });
   expect(commit).not.toHaveBeenCalled();
@@ -46,7 +49,7 @@ it('supports button and scoped Ctrl/Cmd+Backslash, commits active editing and re
   dispose();
   button.click();
   expect(apply).toHaveBeenCalledTimes(2);
-  const again = bindWebClearStyle(button, surface, new WebPlatform(), commands, queries);
+  const again = bindWebClearStyle(shortcut, button, surface, new WebPlatform(), commands, queries);
   button.click();
   expect(apply).toHaveBeenCalledTimes(3);
   again();
@@ -75,7 +78,8 @@ it('clears every non-contiguous selection with one command', () => {
   const surface = document.createElement('div');
   const button = document.createElement('button');
   document.body.append(surface, button);
-  const dispose = bindWebClearStyle(button, surface, new WebPlatform(), commands, queries);
+  const shortcut = registerWebClearStyle(createWebToolbarBindings());
+  const dispose = bindWebClearStyle(shortcut, button, surface, new WebPlatform(), commands, queries);
   button.click();
   expect(apply).toHaveBeenCalledTimes(1);
   expect(apply).toHaveBeenCalledWith({
