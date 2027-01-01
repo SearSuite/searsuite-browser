@@ -32,6 +32,8 @@
     "@searsuite/sear-foundation-di": "workspace:*",
     "@searsuite/sear-foundation-platform": "workspace:*",
     "@searsuite/sear-plugin-cell-editor": "workspace:*",
+    "@searsuite/sear-plugin-clipboard": "workspace:*",
+    "@searsuite/sear-plugin-history": "workspace:*",
     "@searsuite/sear-plugin-selection": "workspace:*",
     "@searsuite/sear-plugin-web-toolbar": "workspace:*",
     "@searsuite/sear-render": "workspace:*",

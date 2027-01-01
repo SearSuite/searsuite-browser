@@ -1,3 +1,4 @@
+import { SheetFilterDialogAdapter } from '../SheetFilterDialogAdapter';
 import type { WebToolbarDialog } from './WebToolbarBindings';
 import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
@@ -56,7 +57,7 @@ const conditionOptions: Record<string, readonly [SheetFilterOperator, string][]>
 };
 
 /** Web-only editor for the filter plugin's public command and query surface. */
-export class WebSheetFilterDialog {
+export class WebSheetFilterDialog extends SheetFilterDialogAdapter {
   readonly #dialog: WebToolbarDialog;
   readonly #commands: SheetCommandBus;
   readonly #queries: SheetQueryRegistry;
@@ -65,6 +66,7 @@ export class WebSheetFilterDialog {
   #root: HTMLElement | null = null;
 
   public constructor(dialog: WebToolbarDialog, commands: SheetCommandBus, queries: SheetQueryRegistry, platform: Pick<Platform, 'toLowerCase'>) {
+    super();
     this.#dialog = dialog;
     this.#commands = commands;
     this.#queries = queries;

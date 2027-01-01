@@ -1,3 +1,4 @@
+import { SheetSortDialogAdapter } from '../SheetSortDialogAdapter';
 import type { WebToolbarDialog } from './WebToolbarBindings';
 import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { SheetCommandBus } from '@searsuite/sear-assembly-commands';
@@ -6,7 +7,7 @@ import {
 } from '@searsuite/sear-plugin-sort';
 
 /** Browser adapter for header-aware, multi-key range sorting. */
-export class WebSheetSortDialog {
+export class WebSheetSortDialog extends SheetSortDialogAdapter {
   readonly #dialog: WebToolbarDialog;
   readonly #commands: SheetCommandBus;
   readonly #restoreFocus: (() => void) | undefined;
@@ -15,6 +16,7 @@ export class WebSheetSortDialog {
   readonly #headerByRange = new Map<string, boolean>();
 
   public constructor(dialog: WebToolbarDialog, commands: SheetCommandBus, restoreFocus?: () => void) {
+    super();
     this.#dialog = dialog;
     this.#commands = commands;
     this.#restoreFocus = restoreFocus;

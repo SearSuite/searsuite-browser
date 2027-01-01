@@ -1,4 +1,4 @@
-import { Container } from '@searsuite/sear-foundation-di';
+import { Container, Scope } from '@searsuite/sear-foundation-di';
 import { TextInput } from '@searsuite/sear-render-input';
 import { Platform } from '@searsuite/sear-foundation-platform';
 import { IFormulaRichResultProvider } from '@searsuite/sear-domain-formula-engine';
@@ -16,10 +16,13 @@ import {
 import { SelectRangeCommand } from '@searsuite/sear-plugin-selection';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
 import { WebFormulaBar } from '../src/web/WebFormulaBar';
+import { ToolbarSurfaceFactory } from '../src/ToolbarSurfaceFactory';
+import { ToolbarControlFactory } from '../src/ToolbarControlFactory';
 
 function withEditingFormulaBar(
   check: (input: HTMLTextAreaElement, onDraft: jest.Mock, onSuggestionKey: jest.Mock) => void,
-  text = '=SU'
+  text = '=SU',
+  head = text.length
 ) {
   const platform = new WebPlatform();
   const commands = new SheetCommandBus();
@@ -52,7 +55,7 @@ function withEditingFormulaBar(
       text,
       editing: true,
       selectionStart: text.length,
-      selectionEnd: text.length,
+      selectionEnd: head,
     }),
     subscribe: () => () => {},
   });
@@ -299,4 +302,75 @@ it('009-03 resolves the standalone formula bar without a workbook navigation com
   } finally {
     services.dispose();
   }
+});
+
+it.each(['explicit surfaces', 'control defaults'])('uses %s for event groups and grids until final formula-bar disposal', (source) => {
+  const services = new Container();
+  const platform = new WebPlatform(), surface = document.createElement('canvas');
+  const target = document.createElement('div');
+  const queries = new SheetQueryRegistry(), observations = new ObservationRegistry(platform);
+  queries.register(ReadSheetCellDataQuery, () => ({ shape: [12, 4], getItem: () => null }));
+  observations.register(SheetFormulaBarObservation, {
+    getSnapshot: (): SheetFormulaBarState => ({
+      cell: [0, 0], range: { start: [0, 0], end: [0, 0] }, text: '', editing: false, selectionStart: 0, selectionEnd: 0,
+    }),
+    subscribe: () => () => {},
+  });
+  const clears: jest.Mock[] = [], releases: jest.Mock[] = [];
+  const surfaces = {
+    createEvents() {
+      const clear = jest.fn();
+      clears.push(clear);
+      return { listen: jest.fn(), release: jest.fn(), clear };
+    },
+    createAccessibleGrid() {
+      const destroy = jest.fn();
+      releases.push(destroy);
+      return { mount: jest.fn(), focus: jest.fn(), render: jest.fn(), destroy };
+    },
+  };
+  if (source === 'explicit surfaces') services.registerInstance(ToolbarSurfaceFactory.symbol, surfaces);
+  services.registerInstance(ToolbarControlFactory.symbol, {
+    get defaultSurfaces() {
+      if (source === 'explicit surfaces') throw new Error('Explicit surfaces must win');
+      return surfaces;
+    },
+  });
+  services.registerInstance(Platform.symbol, platform);
+  services.registerInstance(SheetCommandBus.symbol, new SheetCommandBus());
+  services.registerInstance(SheetQueryRegistry.symbol, queries);
+  services.registerInstance(ObservationRegistry.symbol, observations);
+  services.registerInstance(SearCoreSheet.symbol, { renderEngine: { renderContext: { getRoot: () => surface } } });
+  services.registerInstance(TextInput.symbol, new WebTextInput());
+  services.registerInstance(IFormulaRichResultProvider.symbol, { getFormulaRichResult: () => undefined });
+  services.register(WebFormulaBar.symbol, WebFormulaBar, Scope.Singleton);
+  const bar = services.resolve<WebFormulaBar>(WebFormulaBar.symbol);
+  const destroy = jest.spyOn(bar, 'destroy');
+  try {
+    expect(clears).toHaveLength(0);
+    bar.mount(target);
+    bar.mount(target);
+    expect(clears).toHaveLength(2);
+    expect(releases).toHaveLength(2);
+    expect(clears[0]).toHaveBeenCalledTimes(1);
+    expect(clears[1]).not.toHaveBeenCalled();
+    bar.unmount();
+    bar.unmount();
+    expect(destroy).not.toHaveBeenCalled();
+    expect(target.childElementCount).toBe(0);
+  } finally {
+    services.dispose();
+  }
+  expect(destroy).toHaveBeenCalledTimes(1);
+  for (const release of [...clears, ...releases]) expect(release).toHaveBeenCalledTimes(1);
+});
+
+it('BUG-1434 restores a reverse grid selection when expanding the formula bar', () => {
+  withEditingFormulaBar((input, onDraft) => {
+    input.blur();
+    document.querySelector<HTMLButtonElement>('[data-role="expand"]')!.click();
+    expect([input.selectionStart, input.selectionEnd, input.selectionDirection]).toEqual([2, 4, 'backward']);
+    input.dispatchEvent(new Event('select'));
+    expect(onDraft).not.toHaveBeenCalled();
+  }, 'ABCD', 2);
 });

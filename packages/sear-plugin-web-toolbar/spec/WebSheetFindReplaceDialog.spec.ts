@@ -390,3 +390,19 @@ describe('WebSheetFindReplaceDialog', () => {
     dialog.destroy();
   });
 });
+
+it('BUG-1360 updates result counts without navigating after an unrelated edit', async () => {
+  const { dialog, root, field, action, run, query, notifyCommand } = createDialog();
+  field('find').value = 'foo';
+  action('find').click();
+  run.mockClear();
+  query.mockImplementation(definition => definition === ReadSheetFindRevisionQuery ? 1 :
+    { matches: matches.slice(0, 2), startIndex: 0, total: 2, revision: 1 });
+  notifyCommand({ phase: CommandExecutionPhase.Completed, id: 'sheet.cell.commit' });
+  await Promise.resolve();
+  expect(root.querySelectorAll('[data-result]')).toHaveLength(2);
+  expect(run).not.toHaveBeenCalled();
+  action('next').click();
+  expect(run).toHaveBeenCalledTimes(1);
+  dialog.destroy();
+});

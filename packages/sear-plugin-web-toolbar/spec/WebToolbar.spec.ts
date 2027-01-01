@@ -1,3 +1,9 @@
+import { resolveToolbarSurfaces, WebToolbarSurfaceFactory } from '../src/web/WebToolbarSurfaceFactory';
+import { WebToolbarControlFactory } from '../src/web/WebToolbarControlFactory';
+import { DataValidationFeedbackAdapter } from '../src/DataValidationFeedbackAdapter';
+import { FormulaInputAssistObservation } from '@searsuite/sear-plugin-cell-editor';
+import { FormulaAssistAdapter } from '../src/FormulaAssistAdapter';
+import { ToolbarAdapterFactory } from '../src/ToolbarAdapterFactory';
 import { registerReplicaToolbarPopovers } from '../src/web/ReplicaToolbarPopovers';
 import { createWebToolbarBindings } from './createWebToolbarPresentation';
 import { createWebToolbarPresentation } from './createWebToolbarPresentation';
@@ -121,7 +127,8 @@ import { SetSheetRowsFixedCommand } from '@searsuite/sear-plugin-fixed-row';
 import { FakeSheetEmbeddedEditor, type SheetEmbeddedEditor, SheetEmbeddedEditHistoryObservation, SheetEmbeddedInlineStyleObservation } from '@searsuite/sear-sheet-editor-contract';
 import { HeadlessToolbar, WebToolbar } from '../src';
 import { WebCellNumberFormatDialog } from '../src/web/WebCellNumberFormatDialog';
-import { createReplicaToolbar, createReplicaToolbarForTesting, SheetToolbarControlId } from '../src/web/ReplicaToolbar';
+import { createReplicaToolbar, createReplicaToolbarForTesting } from '../src/web/WebToolbarLayoutFactory';
+import { SheetToolbarControlId } from '../src/SheetToolbarControlId';
 
 function disabledInlineStyleState(): InlineStyleState {
   return {
@@ -202,6 +209,170 @@ describe('WebToolbar', () => {
   afterEach(() => {
     document.body.replaceChildren();
     document.head.replaceChildren();
+  });
+
+  it('never reuses a destroyed replacement dialog across toolbar mounts', () => {
+    const platform = new WebPlatform(), core = createCore(), commands = createCommands(core);
+    commands.register(SelectRangeCommand, () => new LocalActionCommand(SelectRangeCommand.id, () => {}));
+    const presentation = createWebToolbarPresentation();
+    const queries = createQueries(core);
+    queries.register(IsCellEditingQuery, () => false);
+    const opened: number[] = [], destroyed: number[] = [];
+    let id = 0;
+    const dialog = () => ({ open: jest.fn(), destroy: jest.fn() });
+    const factory: ToolbarAdapterFactory = {
+      createFormulaAssist: () => null,
+      createGoTo() {
+        const current = ++id;
+        return { open: () => opened.push(current), destroy: () => destroyed.push(current) };
+      },
+      createHyperlink: dialog, createDeleteCells: dialog,
+      createCellFormat: () => new WebCellNumberFormatDialog(),
+    };
+    const toolbar = new WebToolbar(
+      core, platform, new FakeSheetEmbeddedEditor(), { confirm: async () => true, destroy: () => {} },
+      ...presentation, commands, undefined, queries, undefined, undefined, undefined, undefined, factory,
+    );
+    const host = document.createElement('div');
+    try {
+      toolbar.mount(host);
+      expect(presentation[3].dispatch({ key: 'F5' })).toBe(true);
+      expect(destroyed).toEqual([]);
+      toolbar.mount(host);
+      expect(presentation[3].dispatch({ key: 'F5' })).toBe(true);
+      expect(opened).toEqual([1, 2]);
+      expect(destroyed).toEqual([1]);
+      toolbar.unmount();
+      toolbar.unmount();
+    } finally { toolbar.dispose(); }
+    expect(destroyed).toEqual([1, 2]);
+  });
+
+  it('routes menu overlays and lazy controls through each editor surface when the control factory is shared', () => {
+    const controls = new WebToolbarControlFactory();
+    const editors = [0, 1].map(() => {
+      const platform = new WebPlatform(), core = createCore(), commands = createCommands(core);
+      const surface = document.createElement('canvas'), host = document.createElement('div');
+      document.body.append(surface, host);
+      Object.assign(core, { renderEngine: { renderContext: { getRoot: () => surface } } });
+      const queries = createQueries(core);
+      queries.register(GetActiveCell, () => [0, 0] as const);
+      queries.register(ReadCheckboxRangeQuery, () => ({ count: 0, checked: 0, unchecked: 0, mixed: false }));
+      queries.register(ReadDropdownCellQuery, () => null);
+      queries.register(ReadDataValidationRulesQuery, () => []);
+      commands.register(InsertCheckboxesCommand, () => new LocalActionCommand(InsertCheckboxesCommand.id, () => {}));
+      const observations = new ObservationRegistry(platform);
+      observations.register(DropdownPickerRequest, { subscribe: () => () => {} });
+      const surfaces = new WebToolbarSurfaceFactory();
+      const events = jest.spyOn(surfaces, 'createEvents');
+      const overlay = jest.spyOn(surfaces, 'createOverlay');
+      const borders = jest.spyOn(surfaces, 'createBorderPanel');
+      const toolbar = new WebToolbar(
+        core, platform, new FakeSheetEmbeddedEditor(), { confirm: async () => true, destroy: () => {} },
+        ...createWebToolbarPresentation(), commands, undefined, queries, observations,
+        undefined, undefined, undefined, undefined, undefined, surfaces, controls,
+      );
+      return { toolbar, host, events, overlay, borders, observations };
+    });
+    try {
+      for (const editor of editors) {
+        expect(editor.overlay.mock.calls.map(([key]) => key)).toEqual(
+          ['sheet.freezeMenu', 'sheet.borderMenu', 'sheet.contextMenu'],
+        );
+        expect(editor.borders).toHaveBeenCalledTimes(1);
+        editor.toolbar.mount(editor.host);
+        expect(editor.events).toHaveBeenCalledTimes(2);
+      }
+      editors[0].host.querySelector<HTMLButtonElement>('[data-testid="toolbar-dropdown"]')!.click();
+      expect(editors[0].events).toHaveBeenCalledTimes(3);
+      expect(editors[1].events).toHaveBeenCalledTimes(2);
+      editors[0].toolbar.mount(editors[0].host);
+      expect(editors[0].events).toHaveBeenCalledTimes(5);
+      expect(editors[1].events).toHaveBeenCalledTimes(2);
+    } finally {
+      for (const editor of editors) {
+        editor.toolbar.dispose();
+        editor.observations.destroy();
+      }
+    }
+  });
+
+  it('preserves a control subclass surface getter and skips it for explicit editor surfaces', () => {
+    const fallback = new WebToolbarSurfaceFactory();
+    const explicit = new WebToolbarSurfaceFactory();
+    const read = jest.fn(() => fallback);
+    class Controls extends WebToolbarControlFactory {
+      public override get defaultSurfaces() { return read(); }
+    }
+    const controls = new Controls();
+    expect(resolveToolbarSurfaces(explicit, controls)).toBe(explicit);
+    expect(read).not.toHaveBeenCalled();
+    expect(resolveToolbarSurfaces(undefined, controls)).toBe(fallback);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(new Controls(explicit).defaultSurfaces).toBe(fallback);
+    expect(new WebToolbarControlFactory(explicit).defaultSurfaces).toBe(explicit);
+  });
+
+  it('mounts custom validation feedback once per mount and releases it on unmount', () => {
+    const platform = new WebPlatform(), core = createCore(), commands = createCommands(core);
+    const queries = createQueries(core);
+    queries.register(ReadDataValidationRulesQuery, () => []);
+    const log: string[] = [];
+    class Feedback extends DataValidationFeedbackAdapter {
+      public refresh() { log.push('refresh'); }
+      public destroy() { log.push('destroy'); }
+    }
+    class Controls extends WebToolbarControlFactory {
+      public override createDataValidationFeedback() { return new Feedback(); }
+    }
+    const toolbar = new WebToolbar(
+      core, platform, new FakeSheetEmbeddedEditor(), { confirm: async () => true, destroy: () => {} },
+      ...createWebToolbarPresentation(), commands, undefined, queries,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, new Controls(),
+    );
+    const host = document.createElement('div');
+    try {
+      toolbar.mount(host);
+      toolbar.mount(host);
+      toolbar.unmount();
+      expect(log).toEqual(['refresh', 'destroy', 'refresh', 'destroy']);
+    } finally { toolbar.dispose(); }
+    expect(log.filter(item => item === 'destroy')).toHaveLength(2);
+  });
+
+  it('mounts formula assistance through the supplied adapter factory and disposes it on remount', () => {
+    const platform = new WebPlatform(), core = createCore(), commands = createCommands(core);
+    const observations = new ObservationRegistry(platform);
+    observations.register(FormulaInputAssistObservation, {
+      getSnapshot: () => ({ suggestions: [], selectedIndex: 0, signature: null, diagnostic: null, anchor: null }),
+      subscribe: () => () => {},
+    });
+    const release = jest.fn();
+    class Assistance extends FormulaAssistAdapter {
+      public constructor() { super(commands, 'en'); }
+      protected render() {}
+      protected disposeView() { release(); }
+    }
+    const dialog = () => ({ open: jest.fn(), destroy: jest.fn() });
+    const factory: ToolbarAdapterFactory = {
+      createFormulaAssist: jest.fn(() => new Assistance()),
+      createGoTo: dialog, createHyperlink: dialog, createDeleteCells: dialog,
+      createCellFormat: () => new WebCellNumberFormatDialog(),
+    };
+    const toolbar = new WebToolbar(
+      core, platform, new FakeSheetEmbeddedEditor(), { confirm: async () => true, destroy: () => {} },
+      ...createWebToolbarPresentation(), commands, undefined, createQueries(core), observations,
+      undefined, undefined, undefined, factory,
+    );
+    const host = document.createElement('div');
+    try {
+      toolbar.mount(host);
+      expect(factory.createFormulaAssist).toHaveBeenCalledWith(observations, commands);
+      toolbar.mount(host);
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('.sear-formula-assist')).toBeNull();
+    } finally { toolbar.destroy(); }
+    expect(release).toHaveBeenCalledTimes(2);
   });
 
   it('BUGS-88 displays distinct formatting panels and applies alignment and protection options', () => {
@@ -570,6 +741,10 @@ describe('WebToolbar', () => {
     expect(document.querySelector('.sear-toolbar__toast')?.textContent).toBe(
       'Cutting noncontiguous selections is not supported.'
     );
+    // BUG-1383. Paste must enforce the same target constraint before a host read.
+    host.querySelector<HTMLButtonElement>('[data-testid="toolbar-paste"]')?.click();
+    expect(document.querySelector('.sear-toolbar__toast')?.textContent).toContain('Pasting into noncontiguous');
+    expect(clipboard.read).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
     expect(clipboard.write).not.toHaveBeenCalled();
     toolbar.destroy();
@@ -1800,8 +1975,8 @@ describe('WebToolbar', () => {
     target.querySelector<HTMLButtonElement>('[data-testid="toolbar-decimalPointPlus"]')?.click();
     target.querySelector<HTMLButtonElement>('[data-testid="toolbar-decimalPointMinus"]')?.click();
     expect(decimalInputs).toEqual([
-      { adjustments: [{ anchor: [0, 0], focus: [1, 1], delta: 1 }] },
-      { adjustments: [{ anchor: [0, 0], focus: [1, 1], delta: -1 }] },
+      { overlap: 'once', adjustments: [{ anchor: [0, 0], focus: [1, 1], delta: 1 }] },
+      { overlap: 'once', adjustments: [{ anchor: [0, 0], focus: [1, 1], delta: -1 }] },
     ]);
 
     formatSelect?.click();

@@ -116,3 +116,80 @@ test("published Workbook preserves cross-Sheet formulas across switching and dur
     restored.destroy();
   }
 });
+
+test("published DI borrows the host platform and preserves lazy navigation", async () => {
+  const { runnerImport } = await import("vite");
+  const { Container } = await import("@searsuite/sear-foundation-di");
+  const { WebNameBoxNavigationSymbol } = await import("@searsuite/sear-plugin-web-toolbar");
+  const { module: { createBrowserAdapters } } = await runnerImport("./src/browser-host.ts");
+  class Host {
+    #tick = 0;
+    now() { return ++this.#tick; }
+    dispose() { assert.fail("the editor must not dispose the host"); }
+  }
+  const platform = new Host();
+  for (const name of [
+    "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout",
+    "setInterval", "clearInterval", "currentDateTime", "queueMicrotask", "warn",
+    "createId", "toLowerCase", "addEventListener", "observeResize", "readViewOffset",
+  ]) platform[name] = () => assert.fail(name);
+  const adapters = createBrowserAdapters({ ownerDocument: {} }, platform);
+  assert.equal(adapters.platformInstance, platform);
+  const token = Symbol("borrowed platform");
+  for (const prebound of [false, true]) {
+    const container = new Container();
+    let reads = 0;
+    const navigation = {};
+    if (prebound) container.registerFactory(WebNameBoxNavigationSymbol, () => {
+      reads++;
+      return navigation;
+    });
+    adapters.registerEnvironment(container);
+    assert.equal(reads, 0);
+    assert.equal(container.resolve(WebNameBoxNavigationSymbol), prebound ? navigation : undefined);
+    assert.equal(reads, prebound ? 1 : 0);
+    container.register(token, adapters.platform);
+    assert.equal(container.resolve(token).now(), prebound ? 2 : 1);
+    container.reset();
+  }
+});
+
+test("published input bindings preserve host factories and borrow missing targets", async (t) => {
+  const { runnerImport } = await import("vite");
+  const { Container } = await import("@searsuite/sear-foundation-di");
+  const { module: { createBrowserAdapters } } = await runnerImport("./src/browser-host.ts");
+  for (let mask = 0; mask < 8; mask++) {
+    await t.test(`prebound scroll, keyboard, pointer mask ${mask}`, () => {
+      const container = new Container();
+      const document = { dispose() { assert.fail("host owns the document"); } };
+      const canvas = {
+        get ownerDocument() {
+          assert.notEqual(mask & 6, 6, "prebound event targets do not need a document");
+          return document;
+        },
+        dispose() { assert.fail("host owns the canvas"); },
+      };
+      const adapters = createBrowserAdapters(canvas);
+      const tokens = [
+        adapters.scroller.ContainerSymbol,
+        adapters.keyboardRouter.eventTargetSymbol,
+        adapters.pointerCapture.eventTargetSymbol,
+      ];
+      const reads = [];
+      const expected = tokens.map((token, index) => {
+        if (!(mask & (1 << index))) return index === 0 ? canvas : document;
+        const custom = { index };
+        container.registerFactory(token, () => {
+          reads.push(index);
+          return custom;
+        });
+        return custom;
+      });
+      adapters.registerEnvironment(container);
+      assert.deepEqual(reads, []);
+      tokens.forEach((token, index) => assert.equal(container.resolve(token), expected[index]));
+      assert.deepEqual(reads, [0, 1, 2].filter(index => mask & (1 << index)));
+      container.reset();
+    });
+  }
+});

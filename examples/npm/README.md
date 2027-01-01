@@ -2,9 +2,9 @@
 
 Run a Sheet, a multi-Sheet Workbook and a Node.js Headless editor using registry packages. This directory is a standalone npm application with no workspace dependencies, source aliases or library patches. Node.js 22.12 or later is required.
 
-The browser examples require matching Core and Browser builds that export `WebPlatform`, `WebToolbar` and `WebBottomBar`. The npm 0.0.9 release lacks these exports. Use the source builds for browser development until the next release.
+The browser examples use the published `BrowserPlatform`, `SearWebToolbar` and `SearWebBottomBar` exports. Keep the versions in `package.json` together. This 0.0.9 release set includes `@searsuite/sear-domain-workbook@0.0.6` and `@searsuite/sear-foundation-di@0.0.3`.
 
-## Run after publishing the matching packages
+## Run the examples
 
 Copy this directory anywhere outside the source workspaces, or download it from the public repository:
 
@@ -31,7 +31,7 @@ npm run preview
 npm test
 ```
 
-The build checks strict TypeScript and builds both browser pages. The Node tests verify formula results, Sheet/Workbook JSON restoration, cross-Sheet references, switching and repeated destruction. Browser input, rendering and toolbar behavior require opening the pages; the Node tests do not validate those interactions.
+The build checks strict TypeScript and builds both browser pages. The Node tests verify formula results, Sheet/Workbook JSON restoration, cross-Sheet references, switching, repeated destruction, platform ownership and lazy name-box navigation. Browser input, rendering and toolbar behavior require opening the pages; the Node tests do not validate those interactions.
 
 ## Files and adapters
 
@@ -42,7 +42,9 @@ The build checks strict TypeScript and builds both browser pages. The Node tests
 | `src/workbook.ts` | Workbook state, cross-Sheet formulas, active-Sheet toolbar remount and tabs. |
 | `headless.mjs` | Node-only Sheet calculation and durable JSON serialization. |
 
-`createBrowserAdapters(canvas)` is an **application helper in this example**, not an npm package export. Its `canvas` argument comes from `document.querySelector<HTMLCanvasElement>('#canvas')` in the corresponding entry file. The HTML page creates that Canvas and gives it a visible CSS size. Copy `browser-host.ts` once into your application and reuse the helper for its editor views.
+`createBrowserAdapters(canvas)` is an **application helper in this example**. Its `canvas` argument comes from `document.querySelector<HTMLCanvasElement>('#canvas')` in the corresponding entry file. The HTML page creates that Canvas and gives it a visible CSS size. Copy `browser-host.ts` once into your application and reuse the helper for its editor views.
+
+Pass your own platform instance as the second argument to `createBrowserAdapters(canvas, platform)`. The default call selects one `BrowserPlatform` per host. The published runtime constructs a platform per container and calls the render factory without arguments. The helper registers a forwarding class using `Injectable()(BorrowedPlatform)` and captures the selected instance for rendering. Pass `adapters.platformInstance` to `createWorkbookControls` so the bottom bar uses the same host. Keep one copy of the DI package in the installation. No TypeScript decorator options are required.
 
 Each render factory creates fresh contexts when the editor mounts. Change adapter properties or extend `registerEnvironment` in this file when your host needs custom input or services. Core contracts remain unchanged.
 
@@ -52,8 +54,8 @@ Each render factory creates fresh contexts when the editor mounts. Change adapte
 - Workbook history is already installed by `createWorkbookEditor`. Do not add `WorkbookHistoryPlugin` a second time.
 - Cross-Sheet calculation requires the explicit `plugins: [WorkbookFormulaPlugin]` option.
 - Workbook `plugins` extend the Workbook; `sheetPlugins` extend each mounted Sheet. A Workbook mounts a new Sheet editor on a Sheet switch, so the example subscribes to `WorkbookActiveSheetEditorObservation` to remount the toolbar and formula bar.
-- The Workbook owns its Sheet editors. Destroy the host subscription and bottom bar, then call `workbook.destroy()`; do not destroy its active Sheet independently.
-- Each browser entry defines `destroy()` and registers it with Vite HMR. Call the same cleanup from your framework's unmount hook. HMR is not a substitute for framework lifecycle cleanup.
+- The Workbook owns its Sheet editors. Release the host subscription and bottom bar, then call `workbook.destroy()`. The caller retains ownership of any custom platform and releases it after the last editor closes.
+- Each browser entry defines `destroy()` and registers it with Vite HMR. Call the same cleanup from your framework's unmount hook.
 
 ## Persistence and collaboration
 

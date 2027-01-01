@@ -1,7 +1,12 @@
 import {
   DocClipboardMime,
+  DocListAttribute,
+  DocListKind,
+  DocListNodeType,
   DocTableNodeType,
   DocTableCellAttribute,
+  resolveDocTableGrid,
+  isDocTableSelection,
   RichTextParagraphAttribute,
   parseRichTextLineSpacing,
   type DocClipboardCodecDefinition,
@@ -9,6 +14,7 @@ import {
   type DocClipboardCodecContext,
   type Schema,
 } from "@searsuite/sear-domain-doc";
+import { createDocTableBackgroundReader } from "@searsuite/sear-assembly-setup";
 
 /** Creates an inert DOM-backed HTML codec; the document business plugin receives portable schemas only. */
 export function createWebDocClipboardHtmlCodec(): DocClipboardCodecDefinition {
@@ -27,8 +33,31 @@ function decodeHtml(
   if (!html.trim()) return null;
   const template = document.createElement("template");
   template.innerHTML = html;
-  // This codec produces text blocks; decline tables so the registry can retain their TSV fallback.
-  if (template.content.querySelector("table")) return null;
+  const table = template.content.querySelector("table");
+  if (table) {
+    // TSV cannot disambiguate cell-internal tabs or breaks. Keep the existing plain fallback
+    // for ordinary text targets, mixed documents and unsupported grid structures.
+    const destinations = context.selection?.selections;
+    if (!destinations?.length || !destinations.every(isDocTableSelection) ||
+        template.content.querySelectorAll("table").length !== 1 ||
+        table.textContent?.trim() !== template.content.textContent?.trim()) return null;
+    const rows = Array.from(table.rows);
+    const width = rows[0]?.cells.length;
+    if (!width || rows.some(row => row.cells.length !== width ||
+        Array.from(row.cells).some(cell => cell.rowSpan !== 1 || cell.colSpan !== 1))) return null;
+    return { blocks: [{
+      type: DocTableNodeType.Table,
+      content: rows.map(row => ({
+        type: DocTableNodeType.Row,
+        content: Array.from(row.cells, cell => ({
+          type: DocTableNodeType.Cell,
+          content: [...(decodeHtml(cell.innerHTML, { ...context, plainText: undefined })?.blocks ?? [
+            { type: context.defaultBlockType, content: [{ type: context.defaultTextType, text: "" }] },
+          ])],
+        })),
+      })),
+    }] };
+  }
   let blockType = context.defaultBlockType;
   const blocks: Schema[] = [];
   let content: Schema[] = [],
@@ -73,14 +102,42 @@ function decodeHtml(
     lastCharacter = text.slice(-1);
     preserveTail = preserve;
   }
+  function appendBreak(inherited: Record<string, unknown>): void {
+    lastCharacter = "";
+    preserveTail = false;
+    if (context.inlineBreakType) {
+      const attrs = Object.keys(inherited).length ? { textStyle: inherited } : {};
+      if (!content.length)
+        content.push({
+          type: context.defaultTextType,
+          text: "",
+          attrs,
+        });
+      content.push({
+        type: context.inlineBreakType,
+        text: "\n",
+        attrs,
+      });
+      content.push({
+        type: context.defaultTextType,
+        text: "",
+        attrs,
+      });
+    } else flush(true);
+  }
   function visit(
     node: Node,
     inherited: Record<string, unknown>,
-    preserveWhitespace: boolean
+    preserveWhitespace: boolean | "pre-line"
   ): void {
     if (node.nodeType === 3) {
       const text = node.textContent ?? "";
-      append(text, inherited, preserveWhitespace);
+      if (preserveWhitespace && (context.inlineBreakType || preserveWhitespace === "pre-line")) {
+        text.split(/\r\n?|\n/).forEach((line, index) => {
+          if (index) appendBreak(inherited);
+          append(line, inherited, preserveWhitespace === true);
+        });
+      } else append(text, inherited, preserveWhitespace === true);
       return;
     }
     if (!(node instanceof Element)) return;
@@ -100,34 +157,15 @@ function decodeHtml(
     )
       return;
     if (tag === "br") {
-      lastCharacter = "";
-      preserveTail = false;
-      if (context.inlineBreakType) {
-        if (!content.length)
-          content.push({
-            type: context.defaultTextType,
-            text: "",
-            attrs: { textStyle: inherited },
-          });
-        content.push({
-          type: context.inlineBreakType,
-          text: "\n",
-          attrs: { textStyle: inherited },
-        });
-        content.push({
-          type: context.defaultTextType,
-          text: "",
-          attrs: { textStyle: inherited },
-        });
-      } else flush(true);
+      appendBreak(inherited);
       return;
     }
     const style = readInlineStyle(node, inherited);
     const css = (node as HTMLElement).style;
     const preserve = css?.whiteSpace
-      ? /^(pre|pre-wrap|break-spaces)$/.test(css.whiteSpace)
+      ? css.whiteSpace === "pre-line" ? "pre-line" : /^(pre|pre-wrap|break-spaces)$/.test(css.whiteSpace)
       : tag === "pre" || preserveWhitespace;
-    const block = /^(p|div|h[1-6]|li|blockquote|pre)$/.test(tag);
+    const block = /^(p|div|h[1-6]|li|blockquote|pre|main|section|article|aside|header|footer|nav|address|figure|figcaption|dt|dd)$/.test(tag);
     let blockStart = blocks.length;
     if (block) {
       flush();
@@ -139,7 +177,11 @@ function decodeHtml(
           blockAttrs = { ...preset.attrs };
         }
       }
-      const after = css?.marginBottom ? parseFloat(css.marginBottom) : NaN;
+      const margin = css?.marginBottom ?? "";
+      const factor = margin.endsWith("pt") ? 4 / 3
+        : /^[-+.\d]+em$/.test(margin) ? Number(style["fontSize"])
+        : margin.endsWith("px") || margin === "0" ? 1 : NaN;
+      const after = parseFloat(margin) * factor;
       if (Number.isFinite(after) && after >= 0)
         blockAttrs[RichTextParagraphAttribute.SpacingAfter] = after;
       if (css?.lineHeight) {
@@ -152,12 +194,33 @@ function decodeHtml(
           };
       }
     }
-    node.childNodes.forEach((child) => visit(child, style, preserve));
+    // An otherwise empty editable block owns one caret line. Its placeholder is not an extra break.
+    if (!(block && node.childNodes.length === 1 && node.firstElementChild?.tagName === "BR"))
+      node.childNodes.forEach((child) => visit(child, style, preserve));
     if (block) flush(content.length > 0 || blocks.length === blockStart);
   }
   template.content.childNodes.forEach((node) => visit(node, {}, false));
   flush();
+  if (context.plainText && /&nbsp;|\u00a0|&#(?:160|xa0);/i.test(html))
+    restoreClipboardSpaces(blocks, context.plainText);
   return blocks.length ? { blocks } : null;
+}
+
+// Browsers substitute NBSP at style boundaries. Only align representations with identical other text.
+function restoreClipboardSpaces(blocks: Schema[], plainText: string): void {
+  const plain = plainText.replace(/\r\n?/g, "\n");
+  const rich = blocks.map(block => block.content?.map(node => node.text ?? "").join("")).join("\n");
+  if (rich.replace(/\u00a0/g, " ") !== plain.replace(/\u00a0/g, " ")) return;
+  let offset = 0;
+  for (const block of blocks) {
+    for (const node of block.content ?? []) {
+      if (!node.text) continue;
+      node.text = node.text.replace(/\u00a0/g, (space, index: number) =>
+        plain[offset + index] === " " ? " " : space);
+      offset += node.text.length;
+    }
+    offset++;
+  }
 }
 
 function readInlineStyle(
@@ -177,10 +240,9 @@ function readInlineStyle(
   if (css?.fontStyle)
     result["italic"] =
       css.fontStyle === "italic" || css.fontStyle === "oblique";
-  if (css?.textDecoration) {
-    result["underline"] = css.textDecoration.includes("underline");
-    result["strikethrough"] = css.textDecoration.includes("line-through");
-  }
+  const decoration = css?.textDecorationLine || css?.textDecoration;
+  if (decoration?.includes("underline")) result["underline"] = true;
+  if (decoration?.includes("line-through")) result["strikethrough"] = true;
   if (css?.color) result["color"] = css.color;
   if (css?.fontFamily) result["fontFamily"] = css.fontFamily;
   if (css?.fontSize) {
@@ -198,18 +260,36 @@ function encodeHtml(
 ): string {
   const container = document.createElement("div");
   for (const block of fragment.blocks) {
+    if (block.type === DocListNodeType.List) {
+      const ordered = block.attrs?.[DocListAttribute.Kind] === DocListKind.Ordered;
+      const list = document.createElement(ordered ? "ol" : "ul");
+      const start = block.attrs?.[DocListAttribute.Start];
+      if (ordered && typeof start === "number") list.setAttribute("start", String(start));
+      for (const item of block.content ?? []) {
+        const li = document.createElement("li");
+        li.innerHTML = encodeHtml({ blocks: item.content ?? [] }, context);
+        list.append(li);
+      }
+      container.append(list);
+      continue;
+    }
     if (block.type === DocTableNodeType.Table) {
       const table = document.createElement("table");
       const body = document.createElement("tbody");
       table.append(body);
-      for (const row of block.content ?? []) {
+      const grid = resolveDocTableGrid(block);
+      const readBackground = createDocTableBackgroundReader(block, grid);
+      for (const [rowIndex, row] of (block.content ?? []).entries()) {
         const tr = document.createElement("tr");
         body.append(tr);
-        for (const cell of row.content ?? []) {
+        for (const anchor of grid.rows[rowIndex]!.cells) {
+          const cell = row.content![anchor.childIndex]!;
           const td = document.createElement(row.type === DocTableNodeType.HeaderRow ? "th" : "td");
           const cols = cell.attrs?.[DocTableCellAttribute.ColumnSpan], rows = cell.attrs?.[DocTableCellAttribute.RowSpan];
           if (typeof cols === "number") td.colSpan = cols;
           if (typeof rows === "number") td.rowSpan = rows;
+          const background = readBackground(anchor);
+          if (typeof background === "string") td.style.backgroundColor = background;
           td.innerHTML = encodeHtml({ blocks: cell.content ?? [] }, context);
           tr.append(td);
         }
@@ -232,7 +312,7 @@ function encodeHtml(
         paragraph.append(document.createElement("br"));
         continue;
       }
-      if (!("text" in node)) continue;
+      if (!node.text) continue;
       const span = document.createElement("span");
       span.textContent = node.text ?? "";
       span.style.whiteSpace = "pre-wrap";
@@ -255,6 +335,8 @@ function encodeHtml(
         span.style.fontSize = `${style["fontSize"]}px`;
       paragraph.append(span);
     }
+    if (!paragraph.textContent && !paragraph.querySelector("br"))
+      paragraph.append(document.createElement("br"));
     container.append(paragraph);
   }
   return container.innerHTML;

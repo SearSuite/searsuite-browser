@@ -1,6 +1,8 @@
+import { SheetContextMenuAdapter } from '../SheetContextMenuAdapter';
 import { type PresentationCommandBus } from '@searsuite/sear-assembly-commands';
-import { type ActionDescriptor, type I18nPlugin, type OverlayPlugin } from '@searsuite/sear-render';
-import { WebMenuOverlay } from './WebMenuOverlay';
+import { type I18nPlugin, type OverlayPlugin } from '@searsuite/sear-render';
+import type { MenuOverlayAdapter } from '../MenuOverlayAdapter';
+import { createWebToolbarSurfaces } from './WebToolbarSurfaceFactory';
 import { Platform } from '@searsuite/sear-foundation-platform';
 
 const messages = {
@@ -37,21 +39,21 @@ const messages = {
 } as const;
 const menuKey = 'sheet.contextMenu';
 
-export type SheetContextAction = (
-  | { readonly label: keyof typeof messages.en }
-  | { readonly descriptor: ActionDescriptor }
-) & { readonly run: () => void };
+export type { SheetContextAction } from '../SheetContextMenuAdapter';
+import type { SheetContextAction } from '../SheetContextMenuAdapter';
 
 /** Browser menu for commands at a Sheet grid or header pointer location. */
-export class WebSheetContextMenu {
-  readonly #menu: WebMenuOverlay;
+export class WebSheetContextMenu extends SheetContextMenuAdapter {
+  readonly #menu: MenuOverlayAdapter<HTMLElement>;
   readonly #i18n: I18nPlugin;
   readonly #releaseMessages: () => void;
 
-  public constructor(platform: Platform, commands: PresentationCommandBus, overlays: OverlayPlugin, i18n: I18nPlugin) {
+  public constructor(platform: Platform, commands: PresentationCommandBus, overlays: OverlayPlugin, i18n: I18nPlugin,
+    overlay?: MenuOverlayAdapter<HTMLElement>) {
+    super();
     this.#i18n = i18n;
     this.#releaseMessages = i18n.register({ key: menuKey, priority: 0, messages });
-    this.#menu = new WebMenuOverlay(menuKey, platform, commands, overlays);
+    this.#menu = overlay ?? createWebToolbarSurfaces().createOverlay(menuKey, platform, commands, overlays);
   }
 
   public open(x: number, y: number, actions: readonly SheetContextAction[]): void {

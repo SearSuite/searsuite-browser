@@ -1,9 +1,12 @@
 import { RenderInvalidationPlugin, type RenderInvalidation } from '@searsuite/sear-render-scroll';
 import { PluginKey } from '@searsuite/sear-assembly-plugin';
-import { Injectable } from '@searsuite/sear-foundation-di';
-import { CloseOverlayCommand, I18nPlugin, OpenOverlayCommand, OverlayPlugin } from '@searsuite/sear-render';
-import { CELL_BORDER_MENU_CSS, CELL_FILL_PALETTE_CSS, WebCellBorderPanel, createCellFillPalette } from '@searsuite/sear-plugin-web-toolbar';
-import { docActionPanelStyles, renderDocActionPanel, navigateDocActionPanel, positionDocActionPanel, registerDocActionControl } from './DocActionMenuPanel';
+import { Inject, Injectable } from '@searsuite/sear-foundation-di';
+import { I18nPlugin, OpenOverlayCommand, OverlayPlugin } from '@searsuite/sear-render';
+import { CELL_BORDER_MENU_CSS, CELL_FILL_PALETTE_CSS, ToolbarControlFactory, ToolbarSurfaceFactory, resolveToolbarSurfaces, type WebToolbarControls, type WebToolbarSurfaces } from '@searsuite/sear-plugin-web-toolbar';
+import { docActionPanelStyles } from './DocActionPanelStyles';
+import { createWebDocActions, type WebDocActions } from './createWebDocControls';
+import { DocActionPanelAdapter } from '../DocActionPanelAdapter';
+import { DocTableMenuAdapter } from '../DocTableMenuAdapter';
 import { CommandExecutionPhase, PresentationCommandBus } from "@searsuite/sear-assembly-commands";
 import {
   ReadDocTableActionsQuery,
@@ -15,7 +18,6 @@ import {
 } from "@searsuite/sear-assembly-doc";
 import { DocTableCellFormatAttribute, DocTableSelectionMode } from "@searsuite/sear-domain-doc";
 import {
-  DocView,
   type DocViewRuntime,
   type DocViewRuntimeContext,
   DocVirtualLayoutObservation,
@@ -57,7 +59,8 @@ ${docActionPanelStyles}
 
 /** Optional Web host control for the actions contributed by the Doc table plugin. */
 @Injectable()
-export class WebDocTableMenu extends DocView {
+export class WebDocTableMenu extends DocTableMenuAdapter {
+  readonly #actionsPanel: WebDocActions;
   /** DI token for the document's table action menu. */
   public static readonly symbol = Symbol.for('WebDocTableMenu');
   #editor!: DocViewRuntime;
@@ -71,12 +74,22 @@ export class WebDocTableMenu extends DocView {
   #last: DocTableActionSelection | null = null;
   #frame: RenderInvalidation | undefined;
   #pointerDown = false;
-  readonly #border = new WebCellBorderPanel();
+  #releasePoint: { x: number; y: number } | undefined;
+  #releaseTimer: number | undefined;
+  readonly #surfaces: WebToolbarSurfaces;
+  readonly #border: ReturnType<WebToolbarSurfaces['createBorderPanel']>;
   readonly #disposers: (() => void)[] = [];
 
   /** Create the menu plugin before mounting it on a document surface. */
-  public constructor() {
+  public constructor(
+    @Inject(DocActionPanelAdapter.symbol, { optional: true }) actions?: WebDocActions,
+    @Inject(ToolbarSurfaceFactory.symbol, { optional: true }) surfaces?: WebToolbarSurfaces,
+    @Inject(ToolbarControlFactory.symbol, { optional: true }) controls?: WebToolbarControls,
+  ) {
     super(new PluginKey('WebDocTableMenu'));
+    this.#actionsPanel = actions ?? createWebDocActions();
+    this.#surfaces = resolveToolbarSurfaces(surfaces, controls);
+    this.#border = this.#surfaces.createBorderPanel();
   }
 
   /** Mounts one menu in the editor's presentation and owns its native listeners. */
@@ -134,7 +147,7 @@ export class WebDocTableMenu extends DocView {
     document.head.append(style);
     document.body.append(root);
     this.#style = style;
-    this.#disposers.push(registerDocActionControl(root, view));
+    this.#disposers.push(this.#actionsPanel.register(root, view));
 
     root.addEventListener("mousedown", (event) => {
       if (!(event.target instanceof HTMLElement && event.target.closest('input, select'))) event.preventDefault();
@@ -147,6 +160,7 @@ export class WebDocTableMenu extends DocView {
     });
     root.addEventListener("keydown", this.#onKeyDown);
     document.addEventListener("pointerdown", this.#onPointerDown, true);
+    document.addEventListener("pointermove", this.#onPointerMove, true);
     document.addEventListener("pointerup", this.#onPointerUp, true);
     document.addEventListener("pointercancel", this.#onPointerUp, true);
     window.addEventListener("resize", this.#schedule);
@@ -154,6 +168,7 @@ export class WebDocTableMenu extends DocView {
     this.#disposers.push(
       () =>
         document.removeEventListener("pointerdown", this.#onPointerDown, true),
+      () => document.removeEventListener("pointermove", this.#onPointerMove, true),
       () => document.removeEventListener("pointerup", this.#onPointerUp, true),
       () =>
         document.removeEventListener("pointercancel", this.#onPointerUp, true),
@@ -178,7 +193,24 @@ export class WebDocTableMenu extends DocView {
     if (this.#root) this.#root.hidden = true;
   };
 
-  #onPointerUp = (): void => {
+  #clearReleasePoint = (): void => {
+    if (this.#releaseTimer !== undefined) this.#editor.platform.clearTimeout(this.#releaseTimer);
+    this.#releaseTimer = undefined;
+    this.#releasePoint = undefined;
+    if (this.#trigger) this.#trigger.style.pointerEvents = '';
+  };
+
+  #onPointerMove = (event: PointerEvent): void => {
+    const point = this.#releasePoint;
+    if (point && Math.hypot(event.clientX - point.x, event.clientY - point.y) > 4) this.#clearReleasePoint();
+  };
+
+  #onPointerUp = (event: PointerEvent): void => {
+    this.#clearReleasePoint();
+    if (this.#pointerDown && event.type === 'pointerup' && event.button === 0) {
+      this.#releasePoint = { x: event.clientX, y: event.clientY };
+      this.#releaseTimer = this.#editor.platform.setTimeout(this.#clearReleasePoint, 500);
+    }
     this.#pointerDown = false;
     this.#schedule();
   };
@@ -194,7 +226,7 @@ export class WebDocTableMenu extends DocView {
       this.#open(true);
       return;
     }
-    if (this.#panel?.hidden === false) navigateDocActionPanel(this.#panel, event, this.#presentation, this.key.key);
+    if (this.#panel?.hidden === false) this.#actionsPanel.navigate(this.#panel, event, this.#presentation, this.key.key);
   };
 
   #update(): void {
@@ -240,6 +272,10 @@ export class WebDocTableMenu extends DocView {
         window.innerHeight - height
       )
     );
+    // A trigger that appeared under a stationary pointer must not intercept the second click of the cell.
+    const point = this.#releasePoint;
+    if (this.#trigger) this.#trigger.style.pointerEvents =
+      point && point.x >= x && point.x < x + width && point.y >= y && point.y < y + height ? 'none' : '';
     root.style.left = `${x}px`;
     root.style.top = `${y}px`;
     root.hidden = false;
@@ -248,16 +284,9 @@ export class WebDocTableMenu extends DocView {
 
   #open(focus = false): void {
     if (!this.#last || !this.#panel || !this.#trigger) return;
-    const mode = this.#last.selection.mode;
-    const label = this.#i18n.text(mode === DocTableSelectionMode.Rows ? 'doc.table.rowActions'
-      : mode === DocTableSelectionMode.Columns ? 'doc.table.columnActions' : 'doc.table.cellActions');
-    const commands = this.#editor.commands.getRegisteredCommands();
-    const actions = this.#last.actions.filter((action) =>
-      commands.some((entry) => entry.id === action.commandId));
-    const formatting = this.#last.selection.mode === DocTableSelectionMode.Cells &&
-      this.#editor.queries.has(ReadRenderedDocTableCellAlignmentQuery) && this.#editor.commands.has(FormatDocTableCellsCommand);
+    const { label, commands, actions, formatting } = this.tableMenu(this.#editor, this.#last);
     delete this.#panel.dataset['format'];
-    renderDocActionPanel(this.#panel, label, [...actions, ...(formatting ? formatActions : [])], (action) => {
+    this.#actionsPanel.render(this.#panel, this.#i18n.text(label), [...actions, ...(formatting ? formatActions : [])], (action) => {
       if ('attribute' in action) {
         this.#openFormat(action.attribute);
         return;
@@ -279,10 +308,7 @@ export class WebDocTableMenu extends DocView {
     this.#panel.hidden = false;
     this.#trigger.setAttribute("aria-expanded", "true");
     this.#positionPanel();
-    if (focus)
-      this.#panel
-        .querySelector<HTMLButtonElement>("button:not(:disabled)")
-        ?.focus();
+    if (focus) this.#actionsPanel.focusFirst?.(this.#panel);
   }
 
   #openFormat(attribute: DocTableCellFormatAttribute): void {
@@ -301,7 +327,7 @@ export class WebDocTableMenu extends DocView {
     panel.dataset['format'] = 'true';
     if (attribute === DocTableCellFormatAttribute.Fill) {
       panel.setAttribute('aria-label', 'Cell background color');
-      panel.replaceChildren(createCellFillPalette((fill) => apply({ attribute, fill: fill as SheetCellFill | null })));
+      panel.replaceChildren(this.#surfaces.createFillPalette((fill) => apply({ attribute, fill: fill as SheetCellFill | null })));
     } else if (attribute === DocTableCellFormatAttribute.Border) {
       panel.setAttribute('aria-label', 'Borders');
       panel.replaceChildren(this.#border.createPanel(document, (preset, stroke) => apply({ attribute, preset, stroke }),
@@ -313,24 +339,22 @@ export class WebDocTableMenu extends DocView {
         { label: 'Center', value: SheetVerticalAlignment.Center, enabled: true },
         { label: 'Bottom', value: SheetVerticalAlignment.Bottom, enabled: true },
       ];
-      renderDocActionPanel(panel, 'Vertical alignment', alignments, ({ value }) => apply({ attribute, alignment: value }));
-      panel.querySelectorAll('button').forEach((button, index) => {
-        button.setAttribute('role', 'menuitemradio');
-        button.setAttribute('aria-checked', String(alignments[index].value === current));
-      });
+      this.#actionsPanel.render(panel, 'Vertical alignment',
+        alignments.map(item => ({ ...item, checked: item.value === current })),
+        ({ value }) => apply({ attribute, alignment: value }));
     }
     this.#positionPanel();
-    panel.querySelector<HTMLButtonElement>('button')?.focus();
+    this.#actionsPanel.focusFirst?.(panel);
   }
 
   #positionPanel(): void {
     if (this.#panel?.hidden !== false || !this.#trigger) return;
     const anchor = this.#trigger.getBoundingClientRect();
-    positionDocActionPanel(this.#panel, anchor, anchor.left, this.#panel.dataset['format'] === 'true');
+    this.#actionsPanel.position(this.#panel, anchor, anchor.left, this.#panel.dataset['format'] === 'true');
   }
 
   #close(): void {
-    if (this.#panel?.hidden === false) this.#presentation.run(CloseOverlayCommand, { key: this.key.key });
+    if (this.#panel?.hidden === false) this.closeMenu(this.#presentation);
   }
 
   #focusEditor(): void {
@@ -341,6 +365,7 @@ export class WebDocTableMenu extends DocView {
   /** Disposes listeners, pending animation work and menu DOM elements. */
   public destroyView(): void {
     this.assertRuntimeWriteAllowed();
+    this.#clearReleasePoint();
     this.#frame?.dispose();
     this.#frame = undefined;
     this.#disposers.splice(0).reverse().forEach((dispose) => dispose());

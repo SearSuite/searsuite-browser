@@ -2,7 +2,8 @@ import { SearError } from '@searsuite/sear-foundation-error';
 import type { RenderPaint } from '@searsuite/sear-render-context';
 
 /** Normalized RGBA color consumed by WebGL shader uniforms. */
-export type WebGLColor = readonly [number, number, number, number];
+export type { RasterColor as WebGLColor } from '../../../sear-render-context/TriangleRendererAdapter';
+import type { RasterColor as WebGLColor } from '../../../sear-render-context/TriangleRendererAdapter';
 
 const namedColors: Readonly<Record<string, WebGLColor>> = {
   black: [0, 0, 0, 1],

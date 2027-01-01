@@ -1,4 +1,5 @@
-import { type WebToolbarBindings, type WebToolbarPanel } from './WebToolbarBindings';
+import { SheetFindReplaceDialogAdapter } from '../SheetFindReplaceDialogAdapter';
+import { type WebToolbarBindingPort, type WebToolbarPanel } from './WebToolbarBindings';
 import { CommandExecutionPhase, SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { FormulaRecalculationCompletedEventType } from '@searsuite/sear-domain-formula-engine';
 import {
@@ -18,13 +19,13 @@ type ScreenRect = { readonly left: number; readonly right: number; readonly top:
 const emptyPage = (): SheetFindPage => ({ matches: [], startIndex: 0, total: 0, revision: 0 });
 
 /** Web-only panel around the Sheet find/replace query and commands. */
-export class WebSheetFindReplaceDialog {
+export class WebSheetFindReplaceDialog extends SheetFindReplaceDialogAdapter {
   readonly #commands: SheetCommandBus;
   readonly #queries: SheetQueryRegistry;
   readonly #selection: () => Selection;
   readonly #platform: Platform;
   /** The find panel stays open while the user navigates search results in the grid. */
-  public static register(bindings: WebToolbarBindings): WebToolbarPanel {
+  public static register(bindings: WebToolbarBindingPort): WebToolbarPanel {
     return bindings.panel('sheet.findReplace');
   }
 
@@ -57,6 +58,7 @@ export class WebSheetFindReplaceDialog {
     selections?: () => Selections,
     matchRect?: (match: SheetFindMatch) => ScreenRect | null,
   ) {
+    super();
     this.#overlay = overlay;
     this.#commands = commands;
     this.#queries = queries;
@@ -117,14 +119,14 @@ export class WebSheetFindReplaceDialog {
         if (this.#root && this.#hasSearched &&
           this.#queries.run(ReadSheetFindRevisionQuery, undefined) !== this.#page.revision) {
           if (event.id !== ReplaceSheetMatchCommand.id) this.#replacementCursor = null;
-          this.#refresh(this.#replacementCursor ?? undefined);
+          this.#refresh(this.#replacementCursor ?? undefined, false);
         }
       });
     }));
     if (this.#observations?.has(FormulaCalculationTraceObservation)) {
       this.#listenerDisposers.push(this.#observations.subscribe(FormulaCalculationTraceObservation, (event) => {
         if (event.type === FormulaRecalculationCompletedEventType && this.#root && this.#hasSearched) {
-          this.#refresh(this.#replacementCursor ?? undefined);
+          this.#refresh(this.#replacementCursor ?? undefined, false);
           this.#replacementCursor = null;
         }
       }));
@@ -192,14 +194,14 @@ export class WebSheetFindReplaceDialog {
     };
   }
 
-  #refresh(cursor?: SheetFindMatch): void {
+  #refresh(cursor?: SheetFindMatch, navigate = true): void {
     try {
       const options = { ...this.#options(), limit: MAX_SHEET_FIND_PAGE_SIZE };
       this.#page = this.#queries.run(FindSheetMatchPageQuery, cursor ? { ...options, cursor } : options);
       this.#hasSearched = true;
       this.#current = this.#page.startIndex;
       this.#renderResults();
-      this.#navigate();
+      if (navigate) this.#navigate();
     } catch (error) {
       this.#setStatus(error instanceof Error ? error.message : 'Search failed');
     }

@@ -66,6 +66,45 @@ describe('WebRenderContext', () => {
     });
   });
 
+  it('routes all four pointer subscriptions and their releases through the supplied platform', () => {
+    const root = document.createElement('div');
+    const native = jest.spyOn(root, 'addEventListener');
+    const addEventListener = jest.fn(() => jest.fn());
+    const context = new WebRenderContext(root, { addEventListener } as never);
+    const listener = jest.fn();
+    context.addClickEventListener(listener);
+    context.addMouseDownEventListener(listener);
+    context.addMouseMoveEventListener(listener);
+    context.addMouseUpEventListener(listener);
+    expect(native).not.toHaveBeenCalled();
+    for (const type of ['click', 'mousedown', 'mousemove', 'mouseup'])
+      expect(addEventListener).toHaveBeenCalledWith(root, type, expect.any(Function));
+    context.removeMouseMoveEventListener(listener);
+    context.removeMouseMoveEventListener(listener);
+    const releases = addEventListener.mock.results.map((result) => result.value);
+    expect(releases.map((release) => release.mock.calls.length)).toEqual([0, 0, 1, 0]);
+    context.removeMouseDownEventListener(listener);
+    context.removeMouseUpEventListener(listener);
+    context.removeClickEventListener(listener);
+    for (const release of releases) expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the original standalone listener without affecting the same callback for a second event', () => {
+    const root = document.createElement('div');
+    const context = new WebRenderContext(root);
+    const listener = jest.fn();
+    context.addClickEventListener(listener);
+    context.addMouseDownEventListener(listener);
+    context.removeClickEventListener(listener);
+    root.dispatchEvent(new MouseEvent('click'));
+    root.dispatchEvent(new MouseEvent('mousedown'));
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener.mock.calls[0][0].type).toBe('mousedown');
+    context.removeMouseDownEventListener(listener);
+    root.dispatchEvent(new MouseEvent('mousedown'));
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it('handles getImageData branches with null parent, incorrect tag, and invalid color', () => {
     const root = document.createElement('div');
     // We intentionally don't set data-tag='hit' here to cover the false branch
@@ -168,19 +207,19 @@ describe('WebRenderContext', () => {
     context.stroke();
     expect(platform.warn).toHaveBeenCalledTimes(2);
 
-    // event listener removals
+    const standalone = new WebRenderContext(root);
     const dummy = jest.fn();
     const removeEventListenerSpy = jest.spyOn(root, 'removeEventListener');
-    context.removeClickEventListener(dummy);
+    standalone.removeClickEventListener(dummy);
     expect(removeEventListenerSpy).toHaveBeenCalledWith('click', dummy);
 
-    context.removeMouseDownEventListener(dummy);
+    standalone.removeMouseDownEventListener(dummy);
     expect(removeEventListenerSpy).toHaveBeenCalledWith('mousedown', dummy);
 
-    context.removeMouseMoveEventListener(dummy);
+    standalone.removeMouseMoveEventListener(dummy);
     expect(removeEventListenerSpy).toHaveBeenCalledWith('mousemove', dummy);
 
-    context.removeMouseUpEventListener(dummy);
+    standalone.removeMouseUpEventListener(dummy);
     expect(removeEventListenerSpy).toHaveBeenCalledWith('mouseup', dummy);
 
     context.rect(0, 0, 10, 10);

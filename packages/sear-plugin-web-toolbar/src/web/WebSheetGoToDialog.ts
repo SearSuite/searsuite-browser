@@ -1,10 +1,10 @@
-export type SheetGoToChoice = 'address' | 'constants' | 'formulas' | 'blanks' | 'region';
+import { SheetGoToDialogAdapter, type SheetGoToChoice } from '../SheetGoToDialogAdapter';
 
 /** Browser-facing Go To dialog; selection and data reads stay with the caller. */
-export class WebSheetGoToDialog {
+export class WebSheetGoToDialog extends SheetGoToDialogAdapter {
   #dialog: HTMLDialogElement | null = null;
 
-  public open(onApply: (choice: SheetGoToChoice, address: string) => string | null, onClose: () => void): void {
+  public override open(onApply: (choice: SheetGoToChoice, address: string) => string | null, onClose: () => void): void {
     this.destroy();
     const dialog = document.createElement('dialog');
     dialog.className = 'sear-go-to-dialog';
@@ -50,7 +50,7 @@ export class WebSheetGoToDialog {
     dialog.querySelector<HTMLInputElement>('input[name="address"]')?.focus();
   }
 
-  public destroy(): void {
+  public override destroy(): void {
     this.#dialog?.remove();
     this.#dialog = null;
   }

@@ -1,11 +1,13 @@
+import { ControlEventScope } from '../ControlEventScope';
 import { type Platform } from '@searsuite/sear-foundation-platform';
 /** Owns Web control listeners through the injected platform and releases detached controls. */
-export class WebControlEventScope {
+export class WebControlEventScope extends ControlEventScope<EventTarget, GlobalEventHandlersEventMap, Node> {
   readonly #platform: Platform;
 
   #bindings: { target: EventTarget; dispose: () => void }[] = [];
   /** Receives the editor-owned event adapter explicitly. */
   constructor(platform: Platform) {
+    super();
     this.#platform = platform;
   }
   /** Registers a native control callback behind the platform event contract. */

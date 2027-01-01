@@ -10,7 +10,8 @@ export {
   type WebBottomBarMountOptions,
   type WebBottomBarWorkbookBinding,
 } from './web/WebBottomBar';
-export { SheetBottomBarAdapter } from './SheetBottomBarAdapter';
+export { createWebBottomBar } from './web/createWebBottomBar';
+export { SheetBottomBarAdapter, WorkbookBottomBarAdapter } from './SheetBottomBarAdapter';
 export { SheetStatusBarAdapter } from './SheetStatusBarAdapter';
 export { SheetTabBarAdapter } from './SheetTabBarAdapter';
 export { type SheetStatusBarModel, type SheetTabBarItem, type SheetTabBarModel } from './SheetBottomBarModels';

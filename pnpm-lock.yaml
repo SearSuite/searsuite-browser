@@ -2979,6 +2979,12 @@ importers:
       '@searsuite/sear-plugin-cell-editor':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-plugin-cell-editor
+      '@searsuite/sear-plugin-clipboard':
+        specifier: workspace:*
+        version: link:../../../searsuite/packages/sear-plugin-clipboard
+      '@searsuite/sear-plugin-history':
+        specifier: workspace:*
+        version: link:../../../searsuite/packages/sear-plugin-history
       '@searsuite/sear-plugin-selection':
         specifier: workspace:*
         version: link:../../../searsuite/packages/sear-plugin-selection

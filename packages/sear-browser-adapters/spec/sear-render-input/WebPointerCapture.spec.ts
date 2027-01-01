@@ -8,6 +8,30 @@ function createCapture(eventTarget: EventTarget, root: HTMLElement): WebPointerC
 }
 
 describe('WebPointerCapture', () => {
+  it.each([['BUG-1481', 'Shift', 'shiftKey'],['BUG-1500', 'Alt', 'altKey']])('%s reprojects the last point on %s press and release', (_, key, flag) => {
+    const target = document.createElement('div');
+    const capture = createCapture(target, document.createElement('canvas'));
+    const onMove = jest.fn();
+    capture.start({ onMove, onRelease: jest.fn() });
+    target.dispatchEvent(new MouseEvent('mousemove', { clientX: 123, clientY: 45 }));
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, [flag]: true }));
+    expect(onMove).toHaveBeenLastCalledWith(expect.objectContaining({ view:{ x:123, y:45 }, [flag]:true }));
+    target.dispatchEvent(new KeyboardEvent('keyup', { key }));
+    expect(onMove.mock.lastCall[0][flag]).toBeFalsy();
+    capture.stop();
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, [flag]: true }));
+    expect(onMove).toHaveBeenCalledTimes(3);
+  });
+  it('BUG-1499 ignores a secondary mouseup while primary capture is held', () => {
+    const target = document.createElement('div');
+    const capture = createCapture(target, document.createElement('canvas'));
+    const onRelease = jest.fn();
+    capture.start({ onRelease });
+    target.dispatchEvent(new MouseEvent('mouseup', { button:2, buttons:1 }));
+    expect(onRelease).not.toHaveBeenCalled();
+    target.dispatchEvent(new MouseEvent('mouseup', { button:0, buttons:0 }));
+    expect(onRelease).toHaveBeenCalledTimes(1);
+  });
   it('normalizes captured movement and release to render-root view coordinates', () => {
     const target = document.createElement('div');
     const root = document.createElement('canvas');
@@ -149,4 +173,18 @@ describe('physical pointer ownership', () => {
     target.dispatchEvent(sample('pointerup', 2));
     expect(onRelease).toHaveBeenCalledTimes(1);
   });
+});
+
+it('BUG-1500 remembers a move consumed by an embedded editor without dispatching it twice', () => {
+  const target = document.createElement('div');
+  const root = document.createElement('canvas');
+  target.append(root);
+  root.addEventListener('mousemove', e => e.stopPropagation());
+  const capture = createCapture(target, root), onMove = jest.fn();
+  capture.start({ onMove, onRelease: jest.fn() });
+  root.dispatchEvent(new MouseEvent('mousemove', { clientX:47, clientY:50, bubbles:true }));
+  expect(onMove).not.toHaveBeenCalled();
+  root.dispatchEvent(new KeyboardEvent('keydown', { key:'Alt', altKey:true, bubbles:true }));
+  expect(onMove).toHaveBeenCalledWith({ view:{x:47,y:50}, altKey:true });
+  capture.stop();
 });

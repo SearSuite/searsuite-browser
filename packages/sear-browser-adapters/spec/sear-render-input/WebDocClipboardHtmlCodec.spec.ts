@@ -1,3 +1,4 @@
+import { DocSelectionType, DocTableSelectionMode } from '@searsuite/sear-domain-doc';
 import { createWebDocClipboardHtmlCodec } from "../../src";
 import { DocClipboardCodecRegistry } from '@searsuite/sear-assembly-doc';
 const context = { defaultBlockType: "paragraph", defaultTextType: "text" };
@@ -168,4 +169,79 @@ it('round-trips installed semantic ranks while retaining paragraph fallback in a
   expect(parsed.blocks.map(({ type, attrs }) => [type, attrs])).toEqual(installed.textBlocks.map(({ attrs }) => ['heading', attrs]));
   expect(codec.decode(codec.encode(parsed, installed)!, installed)).toEqual(parsed);
   expect(codec.decode(html, context)!.blocks.every((item) => item.type === 'paragraph')).toBe(true);
+});
+
+describe('native clipboard block boundaries', () => {
+  const codec = createWebDocClipboardHtmlCodec();
+  const withBreak = { ...context, inlineBreakType: 'hardBreak' };
+  it.each([['BUG-1455', 'pre-wrap'], ['BUG-1480', 'pre-line']])('%s converts preserved newlines in %s to editable breaks', (_, whiteSpace) => {
+    const blocks = codec.decode('<p style="white-space:' + whiteSpace + '">A\nB\nC</p>', withBreak)!.blocks;
+    expect(blocks[0]!.content?.map(node => node.type)).toEqual(['text', 'hardBreak', 'text', 'hardBreak', 'text']);
+  });
+  it('BUG-1456 separates main, section and article while suppressing extra wrapper paragraphs', () => {
+    expect(text('<main><section>A</section><article>B</article></main><aside>C</aside>')).toEqual(['A','B','C']);
+  });
+  it('BUG-1475 treats a single placeholder BR as an empty block', () => {
+    const blocks = codec.decode('<div>A</div><div><br></div><div>B</div>', withBreak)!.blocks;
+    expect(blocks.map(b => b.content?.map(x => x.text).join(''))).toEqual(['A','','B']);
+  });
+  it('BUG-1460 converts margin lengths to CSS pixels', () => {
+    const blocks = codec.decode('<div style="margin-bottom:72pt">A</div><div style="font-size:20px;margin-bottom:5em">B</div>', context)!.blocks;
+    expect(blocks.map(b => b.attrs?.['spacingAfter'])).toEqual([96, 100]);
+  });
+  it('BUG-1470 inherits decorations through inline children with their own decoration styles', () => {
+    const block = codec.decode('<p><s>A<span style="text-decoration:underline">B</span></s></p>', context)!.blocks[0]!;
+    expect(block.content?.at(-1)?.attrs?.['textStyle']).toMatchObject({ strikethrough: true, underline: true });
+  });
+  it('BUG-1472 uses the plain representation to distinguish space substitutions from deliberate NBSP', () => {
+    const registry = new DocClipboardCodecRegistry();
+    registry.register(codec);
+    const formats = { 'text/html': '<p>A&nbsp;<b>B</b>&nbsp;C</p>', 'text/plain': 'A B\u00a0C' };
+    const block = registry.decode({ formats }, context, () => true)!.blocks[0]!;
+    expect(block.content?.map(n => n.text).join('')).toBe(formats['text/plain']);
+    expect(block.content?.[1]?.attrs?.['textStyle']).toMatchObject({ bold: true });
+  });
+  it('BUG-1454 exports nested ordered list text', () => {
+    const html = codec.encode({ blocks: [{ type: 'list', attrs: { kind: 'ordered' }, content: [
+      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'One' }] }] },
+    ] }] }, context)!;
+    expect(html).toContain('<ol>');
+    expect(html).toContain('One');
+  });
+  it('BUG-1459 projects table cell background into HTML', () => {
+    const html = codec.encode({ blocks: [{ type: 'table', content: [{ type: 'tableRow', content: [
+      { type: 'tableCell', attrs: { backgroundColor: '#ff0000' }, content: [] },
+    ] }] }] }, context)!;
+    expect(html).toContain('background-color: rgb(255, 0, 0)');
+  });
+  it('BUG-1479 adds a real caret position to every exported blank paragraph', () => {
+    const html = codec.encode({ blocks: [{ type: 'paragraph', content: [{ type: 'text', text: '' }] }] }, context)!;
+    expect(html).toContain('<br>');
+  });
+});
+
+it('BUG-1459 projects sparse fills at logical columns following a span', () => {
+  const html = createWebDocClipboardHtmlCodec().encode({ blocks: [{
+    type: 'table', attrs: { cellFills: { data: ['#ff0000'], indices: [0, 1], indptr: [2] } },
+    content: [{ type: 'tableRow', content: [
+      { type: 'tableCell', attrs: { colspan: 2 }, content: [] },
+      { type: 'tableCell', attrs: { backgroundColor: '#ffff00' }, content: [] },
+    ] }],
+  }] }, context)!;
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  expect(Array.from(template.content.querySelectorAll('td'), cell => cell.style.backgroundColor)).toEqual(['', 'rgb(255, 0, 0)']);
+});
+
+it('BUG-1476 projects only a cell destination as an HTML grid with inner breaks', () => {
+  const cell = { row: 0, column: 0 };
+  const selection = { primary: null, selections: [{
+    type: DocSelectionType.Table, mode: DocTableSelectionMode.Cells, tablePath: [0],
+    id: 'cell', groupId: 'one', anchor: cell, head: cell,
+  }] };
+  const html = '<table><tr><td>A<br>AA</td><td>B</td></tr><tr><td>C</td><td>D</td></tr></table>';
+  const result = createWebDocClipboardHtmlCodec().decode(html, { ...context, selection, inlineBreakType: 'softBreak' });
+  const rows = result?.blocks[0]?.content;
+  expect(rows?.map(row => row.content?.map(cell => cell.content?.flatMap(p => p.content?.map(n => n.text)).join(''))))
+    .toEqual([['A\nAA','B'],['C','D']]);
 });

@@ -631,21 +631,13 @@ describe('WebDataValidationDialog', () => {
     dialog.openCreate(DataValidationKind.Number);
     expect(document.querySelector<HTMLInputElement>('input[aria-label="Cell range"]')!.value).toBe('B21:B21, D21:D21');
     document.querySelector<HTMLButtonElement>('[data-role="confirm"]')!.click();
-    expect(run).toHaveBeenCalledTimes(2);
-    expect(run).toHaveBeenNthCalledWith(
-      1,
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith(
       SetDataValidationRuleCommand,
       expect.objectContaining({
         anchor: [20, 1],
         focus: [20, 1],
-      })
-    );
-    expect(run).toHaveBeenNthCalledWith(
-      2,
-      SetDataValidationRuleCommand,
-      expect.objectContaining({
-        anchor: [20, 3],
-        focus: [20, 3],
+        additionalRanges: [{ anchor: [20, 3], focus: [20, 3] }],
       })
     );
   });

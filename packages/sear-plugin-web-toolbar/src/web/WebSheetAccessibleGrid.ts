@@ -1,3 +1,4 @@
+import { SheetAccessibleGridAdapter } from '../SheetAccessibleGridAdapter';
 import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { type SheetFormulaBarState } from '@searsuite/sear-plugin-cell-editor';
 import { type SheetCellDataReader } from '@searsuite/sear-domain-sheet';
@@ -6,7 +7,7 @@ import { type IFormulaRichResultProvider } from '@searsuite/sear-domain-formula-
 const GRID_PROXY_ATTRIBUTE = 'data-sear-grid-proxy';
 
 /** Screen-reader grid for the current neighborhood of a Web sheet surface. */
-export class WebSheetAccessibleGrid {
+export class WebSheetAccessibleGrid extends SheetAccessibleGridAdapter<Element> {
   readonly #id: string;
 
   #grid: HTMLDivElement | null = null;
@@ -14,6 +15,7 @@ export class WebSheetAccessibleGrid {
   #previousProxyId: string | null = null;
 
   public constructor(id: string) {
+    super();
     this.#id = id;
   }
 

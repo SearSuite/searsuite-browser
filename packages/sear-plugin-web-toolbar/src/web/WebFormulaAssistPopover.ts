@@ -1,13 +1,9 @@
 import type { WebToolbarHint } from './WebToolbarBindings';
 import type { TextInput } from '@searsuite/sear-render-input';
 import type { SheetCommandBus } from '@searsuite/sear-assembly-commands';
-import {
-  AcceptFormulaSuggestionCommand,
-  FormulaInputAssistObservation,
-  type FormulaInputAssistState,
-} from '@searsuite/sear-plugin-cell-editor';
+import type { FormulaInputAssistState } from '@searsuite/sear-plugin-cell-editor';
+import { FormulaAssistAdapter } from '../FormulaAssistAdapter';
 import type { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
-import { SheetI18nStateObservation } from '@searsuite/sear-plugin-i18n';
 import {
   formulaAssistDiagnostic, formulaAssistListLabel, formulaAssistParameter,
   formulaAssistSuggestion, formulaAssistSummary,
@@ -38,18 +34,13 @@ const comboboxAttributes = [
 ] as const;
 
 /** Browser view for editor-local formula assistance. */
-export class WebFormulaAssistPopover {
+export class WebFormulaAssistPopover extends FormulaAssistAdapter {
   readonly #hint: WebToolbarHint;
-  readonly #commands: SheetCommandBus;
   readonly #renderTarget: Element;
 
   readonly #root = document.createElement('div');
   readonly #style = document.createElement('style');
-  readonly #disposeObservation: () => void;
-  readonly #disposeLocaleObservation: () => void;
   readonly #listId = `sear-formula-assist-list-${++nextFormulaAssistId}`;
-  #locale: string;
-  #lastState: FormulaInputAssistState | null = null;
   readonly #textInput: TextInput | undefined;
   #comboboxInput: HTMLElement | null = null;
   #priorInputAttributes: Map<string, string | null> | null = null;
@@ -65,11 +56,10 @@ export class WebFormulaAssistPopover {
     defaultLocale = 'en',
     textInput?: TextInput,
   ) {
+    super(commands, defaultLocale);
     this.#hint = hint;
-    this.#commands = commands;
     this.#textInput = textInput;
     this.#renderTarget = renderTarget;
-    this.#locale = defaultLocale;
     this.#root.className = 'sear-formula-assist';
     this.#root.hidden = true;
     this.#style.textContent = CSS;
@@ -77,20 +67,11 @@ export class WebFormulaAssistPopover {
     document.head.appendChild(this.#style);
     document.body.appendChild(this.#root);
     document.addEventListener('focusin', this.#handleFocusIn);
-    this.#disposeLocaleObservation = observations.has(SheetI18nStateObservation)
-      ? observations.subscribe(SheetI18nStateObservation, ({ locale }) => {
-        if (this.#locale === locale) return;
-        this.#locale = locale;
-        if (this.#lastState) this.#render(this.#lastState);
-      })
-      : () => undefined;
-    this.#disposeObservation = observations.subscribe(FormulaInputAssistObservation, (state) => this.#render(state));
+    this.bind(observations);
   }
 
-  public destroy(): void {
+  protected disposeView(): void {
     this.#hint.close();
-    this.#disposeObservation();
-    this.#disposeLocaleObservation();
     document.removeEventListener('focusin', this.#handleFocusIn);
     this.#clearPointerShield();
     this.#clearCombobox();
@@ -98,8 +79,7 @@ export class WebFormulaAssistPopover {
     this.#style.remove();
   }
 
-  #render(state: FormulaInputAssistState): void {
-    this.#lastState = state;
+  protected render(state: FormulaInputAssistState, locale: string): void {
     this.#root.replaceChildren();
     if (!state.anchor || (!state.suggestions.length && !state.signature && !state.diagnostic)) {
       this.#hint.close();
@@ -110,7 +90,7 @@ export class WebFormulaAssistPopover {
       list.className = 'sear-formula-assist__list';
       list.id = this.#listId;
       list.setAttribute('role', 'listbox');
-      list.setAttribute('aria-label', formulaAssistListLabel(this.#locale));
+      list.setAttribute('aria-label', formulaAssistListLabel(locale));
       state.suggestions.forEach((suggestion, index) => {
         const item = document.createElement('button');
         item.type = 'button';
@@ -122,7 +102,7 @@ export class WebFormulaAssistPopover {
         name.className = 'sear-formula-assist__name';
         name.textContent = suggestion.name;
         item.appendChild(name);
-        const localizedSummary = formulaAssistSummary(suggestion, this.#locale);
+        const localizedSummary = formulaAssistSummary(suggestion, locale);
         if (localizedSummary) {
           const summary = document.createElement('span');
           summary.className = 'sear-formula-assist__summary';
@@ -133,7 +113,7 @@ export class WebFormulaAssistPopover {
         item.addEventListener('pointerdown', (event) => event.preventDefault());
         item.addEventListener('click', () => {
           this.#shieldAcceptedSuggestion(item);
-          this.#commands.run(AcceptFormulaSuggestionCommand, { name: suggestion.name });
+          this.accept(suggestion.name);
         });
         list.appendChild(item);
       });
@@ -152,7 +132,7 @@ export class WebFormulaAssistPopover {
         part.dataset['current'] = String(
           index === Math.min(state.signature!.parameterIndex, state.signature!.descriptor.parameters.length - 1),
         );
-        const localized = formulaAssistParameter(state.signature!.name, parameter, index, this.#locale);
+        const localized = formulaAssistParameter(state.signature!.name, parameter, index, locale);
         part.textContent = `${localized.name}${parameter.optional ? '?' : ''}${parameter.repeating ? '…' : ''}`;
         part.title = localized.description;
         signature.appendChild(part);
@@ -174,19 +154,19 @@ export class WebFormulaAssistPopover {
       const location = document.createElement('span');
       location.className = 'sear-formula-assist__diagnostic-location';
       location.textContent = state.diagnostic.cellAddress
-        ? this.#locale.toLowerCase().startsWith('zh')
+        ? locale.toLowerCase().startsWith('zh')
           ? `单元格 ${state.diagnostic.cellAddress}：`
           : `Cell ${state.diagnostic.cellAddress}:`
         : state.diagnostic.start === state.diagnostic.end
-        ? this.#locale.toLowerCase().startsWith('zh') ? '公式结尾：' : 'End of formula:'
-        : this.#locale.toLowerCase().startsWith('zh')
+        ? locale.toLowerCase().startsWith('zh') ? '公式结尾：' : 'End of formula:'
+        : locale.toLowerCase().startsWith('zh')
           ? `第 ${state.diagnostic.start + 1} 个字符：`
           : `Character ${state.diagnostic.start + 1}:`;
-      diagnostic.append(location, ` ${formulaAssistDiagnostic(state.diagnostic.message, this.#locale)}`);
+      diagnostic.append(location, ` ${formulaAssistDiagnostic(state.diagnostic.message, locale)}`);
       if (state.diagnostic.suggestion) {
         const suggestion = document.createElement('span');
         suggestion.className = 'sear-formula-assist__diagnostic-suggestion';
-        suggestion.textContent = formulaAssistSuggestion(state.diagnostic.suggestion, this.#locale);
+        suggestion.textContent = formulaAssistSuggestion(state.diagnostic.suggestion, locale);
         diagnostic.appendChild(suggestion);
       }
       this.#root.appendChild(diagnostic);

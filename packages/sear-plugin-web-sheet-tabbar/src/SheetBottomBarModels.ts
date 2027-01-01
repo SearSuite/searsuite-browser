@@ -20,6 +20,10 @@ export interface SheetTabBarModel {
   readonly onAddSheetClick: () => void;
   /** Requests activation of a sheet by identifier. */
   readonly onActivateSheetClick: (sheetId: string) => void;
+  /** Routes history shortcuts from a focused sheet tab to the workbook. */
+  readonly onHistory?: (direction: 'undo' | 'redo') => void;
+  /** Cancels a pending move without changing the selected sheet. */
+  readonly onCancelCut?: () => void;
   /** Submits an edited tab label for validation. */
   readonly onRenameSheet?: (sheetId: string, name: string) => string | null;
   /** Requests removal of the identified sheet. */

@@ -1,4 +1,5 @@
-import { type WebToolbarBindings, type WebToolbarShortcut } from './WebToolbarBindings';
+import { ClearStyleBindingAdapter } from '../ClearStyleBindingAdapter';
+import type { ToolbarBindingsAdapter, ToolbarShortcut } from '../ToolbarBindingsAdapter';
 import { type SheetCommandBus, type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { type Platform } from '@searsuite/sear-foundation-platform';
 import { GetSelection, GetSelections } from '@searsuite/sear-plugin-selection';
@@ -6,13 +7,13 @@ import { CommitCellEditCommand, IsCellEditingQuery } from '@searsuite/sear-plugi
 import { ClearRangeStylesCommand } from '@searsuite/sear-plugin-clear-style';
 
 /** Reserve the feature shortcut before the toolbar DOM is mounted. */
-export function registerWebClearStyle(bindings: WebToolbarBindings): WebToolbarShortcut {
+export function registerWebClearStyle<Target, Key, Context>(bindings: ToolbarBindingsAdapter<Target, Key, Context>): ToolbarShortcut {
   return bindings.shortcut('sheet.clearStyle', 120, true);
 }
 
 /** One-shot host action and scoped Ctrl/Cmd+Backslash binding for the active editor. */
 export function bindWebClearStyle(
-  shortcut: WebToolbarShortcut,
+  shortcut: ToolbarShortcut,
   button: HTMLButtonElement,
   surface: unknown,
   platform: Platform,
@@ -70,4 +71,14 @@ export function bindWebClearStyle(
     disposed = true;
     disposers.reverse().forEach((dispose) => dispose());
   };
+}
+
+export class WebClearStyleBinding extends ClearStyleBindingAdapter<HTMLButtonElement> {
+  public register<Target, Key, Context>(bindings: ToolbarBindingsAdapter<Target, Key, Context>): ToolbarShortcut {
+    return registerWebClearStyle(bindings);
+  }
+
+  public bind(...args: Parameters<typeof bindWebClearStyle>): () => void {
+    return bindWebClearStyle(...args);
+  }
 }

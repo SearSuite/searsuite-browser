@@ -1,6 +1,6 @@
 import { EditDocListCommand, ListAction } from '@searsuite/sear-assembly-doc';
 import { updateTextBlockChoice } from './DocTextBlockChoice';
-import { isDocTextSelection, type InlineStyleState } from '@searsuite/sear-domain-doc';
+import { isDocTableSelection, isDocTextSelection, type InlineStyleState } from '@searsuite/sear-domain-doc';
 import { DocInlineStyleObservation, FocusDocCommand, type DocEditor } from "@searsuite/sear-assembly-setup";
 import {
   DocTextBlockTypeObservation, SetDocTextBlockTypeCommand,
@@ -24,9 +24,11 @@ import {
   ToggleDocUnderlineCommand,
   UndoDocCommand,
 } from "@searsuite/sear-assembly-doc";
-import { SearToolbar, type WebToolbarPanel } from "@searsuite/sear-plugin-web-toolbar";
-import { docToolbarMarkup, docToolbarStyles } from "../layout";
-import { mountDocTableSizePicker } from "./DocTableSizePicker";
+import { DocToolbarAdapter } from '../DocToolbarAdapter';
+import type { CreateDocTableSizePicker } from '../DocTableSizePickerAdapter';
+import type { WebToolbarPanel } from "@searsuite/sear-plugin-web-toolbar";
+import { docToolbarMarkup, docToolbarStyles } from "./DocToolbarLayout";
+import { createWebDocPicker } from "./createWebDocControls";
 
 type Host = Pick<DocEditor, "commands" | "observations">;
 
@@ -43,9 +45,10 @@ const toggles = [
 ] as const;
 
 /** Browser controls for commands installed in a standalone document editor. */
-export class WebDocToolbar extends SearToolbar {
+export class WebDocToolbar extends DocToolbarAdapter {
   public static readonly symbol = Symbol.for("WebDocToolbar");
   readonly #editor: Host;
+  readonly #createPicker: CreateDocTableSizePicker<HTMLButtonElement, HTMLElement, KeyboardEvent>;
   readonly #picker: WebToolbarPanel;
   readonly #tableBlockActions: boolean;
   #root: HTMLElement | null = null;
@@ -54,8 +57,10 @@ export class WebDocToolbar extends SearToolbar {
   readonly #observers: ((state: InlineStyleState) => void)[] = [];
 
   /** Hosts can opt into the shared table block insertion controls. */
-  public constructor(editor: Host, picker: WebToolbarPanel, options: { readonly tableBlockActions?: boolean } = {}) {
+  public constructor(editor: Host, picker: WebToolbarPanel, options: { readonly tableBlockActions?: boolean } = {},
+    createPicker: CreateDocTableSizePicker<HTMLButtonElement, HTMLElement, KeyboardEvent> = createWebDocPicker) {
     super();
+    this.#createPicker = createPicker;
     this.#editor = editor;
     this.#picker = picker;
     this.#tableBlockActions = options.tableBlockActions ?? false;
@@ -113,11 +118,11 @@ export class WebDocToolbar extends SearToolbar {
     const insertTable = control<HTMLButtonElement>("insert-table",
       this.#tableBlockActions && commands.has(InsertDocTableCommand));
     if (insertTable) {
-      const picker = mountDocTableSizePicker(insertTable, this.#picker, (size) => {
+      const picker = this.#createPicker(insertTable, this.#picker, (size) => {
         commands.run(InsertDocTableCommand, size);
         if (commands.has(FocusDocCommand)) commands.run(FocusDocCommand, undefined);
       });
-      this.#unsubscribers.push(picker.destroy);
+      this.#unsubscribers.push(() => picker.destroy());
       if (this.#editor.observations.has(DocSelectionObservation.id)) {
         this.#unsubscribers.push(this.#editor.observations.subscribe(DocSelectionObservation, (state) => {
           insertTable.disabled = state.selections.some((selection) => isDocTextSelection(selection) && !!selection.draft);
@@ -138,8 +143,15 @@ export class WebDocToolbar extends SearToolbar {
         )
       );
     }
-    action("bullet-list", commands.has(EditDocListCommand), () => commands.run(EditDocListCommand, ListAction.Bullet));
-    action("ordered-list", commands.has(EditDocListCommand), () => commands.run(EditDocListCommand, ListAction.Ordered));
+    const bullet = action("bullet-list", commands.has(EditDocListCommand), () => commands.run(EditDocListCommand, ListAction.Bullet));
+    const ordered = action("ordered-list", commands.has(EditDocListCommand), () => commands.run(EditDocListCommand, ListAction.Ordered));
+    if ((bullet || ordered) && this.#editor.observations.has(DocSelectionObservation.id)) {
+      this.#unsubscribers.push(this.#editor.observations.subscribe(DocSelectionObservation, ({ selections }) => {
+        const inTable = selections.some(item => isDocTableSelection(item) || (isDocTextSelection(item) && !!item.draft));
+        if (bullet) bullet.disabled = inTable;
+        if (ordered) ordered.disabled = inTable;
+      }));
+    }
     const block = choice(
       "text-block",
       commands.has(SetDocTextBlockTypeCommand) && this.#editor.observations.has(DocTextBlockTypeObservation.id),

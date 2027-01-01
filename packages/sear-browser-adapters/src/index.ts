@@ -10,6 +10,7 @@ export { WebFetchServiceClient } from "./web/sear-foundation-platform/WebFetchSe
 export { WebFileDownload } from "./web/sear-foundation-platform/WebFileDownload";
 export { WebUserInteractionService } from "./web/sear-foundation-user-interaction/WebUserInteractionService";
 
+export { createWebRenderContext } from './web/sear-render-context/createWebRenderContext';
 export { WebRenderContext } from "./web/sear-render-context/WebRenderContext";
 export { WebSvgRenderContext } from "./web/sear-render-context/WebSvgRenderContext";
 export { WebCanvasRenderContext } from "./web/sear-render-context/WebCanvasRenderContext";
@@ -38,3 +39,8 @@ export { createWebDocClipboardHtmlCodec } from "./web/doc-clipboard/WebDocClipbo
 export { createWebEditorAdapters, createWebSheetRenderContexts } from './web/createWebEditorAdapters';
 export { createWebTextShaper } from './web/sear-render-metrics/createWebTextShaper';
 export { WebBaseBookNavigationView } from './web/base/WebBaseBookNavigationView';
+export * from './sear-render-context/GlyphAtlasAdapter';
+export * from './sear-render-context/TriangleRendererAdapter';
+export * from './sear-render-context/TextureCacheAdapter';
+export * from './sear-render-context/RasterResourceFactory';
+export { createWebGLResources, WebGLResourceFactory, type WebGLResources } from './web/sear-render-context/webgl/WebGLResourceFactory';

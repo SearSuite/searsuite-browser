@@ -108,6 +108,11 @@ export class WebUserInteractionService extends UserInteractionService {
     this.#active = { ...pending, dialog, finish };
     cancel.addEventListener('click', () => finish(false));
     confirm.addEventListener('click', () => finish(true));
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      (event.target === cancel ? confirm : cancel).focus();
+    });
     dialog.addEventListener('cancel', (event) => {
       event.preventDefault();
       finish(false);

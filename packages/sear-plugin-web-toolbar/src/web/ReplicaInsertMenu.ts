@@ -1,3 +1,18 @@
+import { ToolbarInsertMenuAdapter } from '../ToolbarInsertMenuAdapter';
+
+export class WebToolbarInsertMenu extends ToolbarInsertMenuAdapter<HTMLElement> {
+  readonly #menu: ReturnType<typeof buildWebToolbarInsertMenu>;
+
+  public constructor(...args: Parameters<typeof buildWebToolbarInsertMenu>) {
+    super();
+    this.#menu = buildWebToolbarInsertMenu(...args);
+  }
+
+  public close(): void { this.#menu.close(); }
+  public open(anchor: HTMLElement): void { this.#menu.open(anchor); }
+  public toggle(anchor: HTMLElement): void { this.#menu.toggle(anchor); }
+}
+
 import { DESIGNED_TOOLBAR_ICONS } from './DesignedToolbarIcons';
 
 type InsertMenuItem =
@@ -87,7 +102,7 @@ const aiFormulaMenuItems: readonly InsertMenuItem[] = [
 ];
 
 /** Builds the static insert-menu cascade used by the toolbar replica. */
-export function createReplicaInsertMenu(onUnavailableAction: () => void): {
+function buildWebToolbarInsertMenu(onUnavailableAction: () => void): {
   readonly close: () => void;
   readonly open: (anchor: HTMLElement) => void;
   readonly toggle: (anchor: HTMLElement) => void;

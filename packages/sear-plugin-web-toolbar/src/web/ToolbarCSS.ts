@@ -658,7 +658,8 @@ ${CELL_FILL_PALETTE_CSS}
 .sear-hyperlink-dialog__tabs button { min-height: 36px; padding: 0 9px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #5c6370; font-size: 13px; cursor: pointer; }
 .sear-hyperlink-dialog__tabs button[aria-selected="true"] { border-bottom-color: #2665d8; color: #20242a; }
 .sear-hyperlink-dialog label { display: grid; gap: 7px; margin-bottom: 16px; font-size: 13px; }
-.sear-hyperlink-dialog input { height: 34px; padding: 0 9px; border: 1px solid #cbd1da; border-radius: 4px; font: inherit; }
+.sear-hyperlink-dialog textarea { resize: vertical; padding-block: 7px; box-sizing: border-box; }
+.sear-hyperlink-dialog input, .sear-hyperlink-dialog textarea { height: 34px; padding: 0 9px; border: 1px solid #cbd1da; border-radius: 4px; font: inherit; }
 .sear-hyperlink-dialog__error { margin: 0 0 14px; color: #b42318; font-size: 13px; }
 .sear-hyperlink-dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 .sear-hyperlink-dialog footer button { min-width: 72px; min-height: 32px; border: 1px solid #d9dde3; border-radius: 4px; background: #fff; cursor: pointer; }

@@ -78,11 +78,34 @@ export class WebPointerCapture extends PointerCapture {
       }
       const move = pointerId === undefined ? PlatformEventName.MouseMove : 'pointermove';
       const up = pointerId === undefined ? PlatformEventName.MouseUp : 'pointerup';
-      disposers.push(this.#platform.addEventListener(this.#eventTarget, move, (event) => {
-        if (accepts(event)) handlers.onMove?.(this.#readPoint(event));
-      }));
+      if (handlers.onMove) {
+        // An embedded editor can consume movement at the target. Remember its coordinates
+        // before dispatch but only forward unconsumed movement during bubbling.
+        let last: WebPointerEventSource | undefined;
+        disposers.push(this.#platform.addEventListener(this.#eventTarget, move, (event) => {
+          if (!accepts(event)) return;
+          const { clientX, clientY, shiftKey, altKey } = event as MouseEvent;
+          last = { clientX, clientY, shiftKey, altKey };
+        }, { capture: true }));
+        disposers.push(this.#platform.addEventListener(this.#eventTarget, move, (event) => {
+          if (accepts(event)) handlers.onMove?.(this.#readPoint(event));
+        }));
+        // A stationary pointer will not emit another move when a resize constraint changes.
+        const modifiers = (event: unknown) => {
+          if (this.#session?.id !== id || !last) return;
+          const key = event as KeyboardEvent;
+          if (key.key !== 'Alt' && key.key !== 'Shift') return;
+          if (!!last.shiftKey === key.shiftKey && !!last.altKey === key.altKey) return;
+          last = { ...last, shiftKey: key.shiftKey, altKey: key.altKey };
+          handlers.onMove?.(this.#readPoint(last));
+        };
+        disposers.push(this.#platform.addEventListener(this.#eventTarget, 'keydown', modifiers, { capture: true }));
+        disposers.push(this.#platform.addEventListener(this.#eventTarget, 'keyup', modifiers, { capture: true }));
+      }
       disposers.push(this.#platform.addEventListener(this.#eventTarget, up, (event) => {
         if (!accepts(event)) return;
+        const mouse = event as MouseEvent;
+        if (pointerId === undefined && mouse.button !== 0 && (mouse.buttons & 1)) return;
         this.#stopSession(id);
         handlers.onRelease(this.#readPoint(event));
       }));

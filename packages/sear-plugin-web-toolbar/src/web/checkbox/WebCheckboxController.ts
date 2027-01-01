@@ -1,6 +1,7 @@
-import { type WebToolbarBindings, type WebToolbarPanel } from '../WebToolbarBindings';
-import { focusWebSheetSurface } from '../focusWebSheetSurface';
-import { WebControlEventScope } from '../WebControlEventScope';
+import { registerToolbarPicker } from '../../ToolbarPickerBindings';
+import { createWebToolbarSurfaces, type WebControlEvents, type WebToolbarSurfaces } from '../WebToolbarSurfaceFactory';
+import { CheckboxControllerAdapter } from '../../CheckboxControllerAdapter';
+import { type WebToolbarBindingPort, type WebToolbarPanel } from '../WebToolbarBindings';
 import {
   CommandExecutionPhase,
   type SheetCommandBus,
@@ -21,13 +22,10 @@ import {
   CheckboxErrorCode,
 } from '@searsuite/sear-plugin-checkbox';
 /** Disposed host panel and scoped Space binding for one Sheet toolbar. */
-export class WebCheckboxController {
+export class WebCheckboxController extends CheckboxControllerAdapter {
   /** Space toggles an existing checkbox while the grid owns input. */
-  public static register(bindings: WebToolbarBindings) {
-    return {
-      shortcut: bindings.shortcut('sheet.checkbox', 130),
-      panel: bindings.panel('sheet.checkbox'),
-    };
+  public static register(bindings: WebToolbarBindingPort) {
+    return registerToolbarPicker(bindings, 'checkbox');
   }
 
   readonly #overlay: WebToolbarPanel;
@@ -41,7 +39,8 @@ export class WebCheckboxController {
   #disposed = false;
   #ownsFocus = false;
   #disposePanelCommands: (() => void) | null = null;
-  readonly #controls: WebControlEventScope;
+  readonly #surfaces: WebToolbarSurfaces;
+  readonly #controls: WebControlEvents;
   readonly #disposers: (() => void)[] = [];
   /** Binds host actions; every mutation is dispatched through the owning command bus. */ public constructor(
     bindings: ReturnType<typeof WebCheckboxController.register>,
@@ -51,14 +50,18 @@ export class WebCheckboxController {
     commands: SheetCommandBus,
     queries: SheetQueryRegistry,
     openValidation?: () => void,
+    events?: WebControlEvents,
+    surfaces: WebToolbarSurfaces = createWebToolbarSurfaces(),
   ) {
+    super();
     this.#overlay = bindings.panel;
     this.#surface = surface;
     this.#platform = platform;
     this.#commands = commands;
     this.#queries = queries;
     this.#openValidation = openValidation;
-    this.#controls = new WebControlEventScope(platform);
+    this.#surfaces = surfaces;
+    this.#controls = events ?? surfaces.createEvents(platform);
     button.disabled = false;
     button.classList.remove('disabled');
     button.title = 'Checkbox (press Space to toggle selected cells)';
@@ -78,7 +81,14 @@ export class WebCheckboxController {
         if (!this.#ownsFocus || key.repeat || key.key !== ' ' || key.ctrlKey || key.metaKey ||
             key.altKey || key.shiftKey) return false;
         if (this.#queries.has(IsCellEditingQuery) && this.#queries.run(IsCellEditingQuery, undefined)) return false;
-        if (this.#selectionCount() > 1) return false;
+        if (this.#selectionCount() > 1) {
+          const ranges = this.#queries.run(GetSelections, undefined);
+          if (!ranges.some(({ start, end }) =>
+            this.#queries.run(ReadCheckboxRangeQuery, { anchor: [...start], focus: [...end] }).count)) return false;
+          // Match the toolbar's disjoint-selection guard before Space starts a text edit.
+          this.open();
+          return true;
+        }
         const range = this.#selection();
         if (!range || !this.#queries.run(ReadCheckboxRangeQuery, range).count) return false;
         this.#commands.run(ToggleCheckboxesCommand, range);
@@ -186,7 +196,7 @@ export class WebCheckboxController {
     action('Close checkbox settings', () => this.#close(true), false, false);
     root.append(error);
     this.#overlay.open(() => this.#remove(), () => {
-      if (!this.#disposed) this.#ownsFocus = focusWebSheetSurface(this.#surface);
+      if (!this.#disposed) this.#ownsFocus = this.#surfaces.focusSheetSurface(this.#surface);
     }, root);
     this.#controls.listen(root, 'keydown', (event) => this.#overlay.handleEscape(event));
     document.body.append(root);

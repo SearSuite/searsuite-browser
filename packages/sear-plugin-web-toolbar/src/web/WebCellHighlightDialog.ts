@@ -1,3 +1,8 @@
+import type { ConditionalRuleBounds, ConditionalRuleRow, ConditionalRuleExtension } from '../ConditionalRuleList';
+export type { ConditionalRuleBounds } from '../ConditionalRuleList';
+export type ConditionalRuleListRow = ConditionalRuleRow<HTMLElement>;
+export type ConditionalRuleListExtension = ConditionalRuleExtension<HTMLElement>;
+import { CellHighlightDialogAdapter } from '../CellHighlightDialogAdapter';
 import type { WebToolbarDialog } from './WebToolbarBindings';
 import type { PositionedRangeRule } from '@searsuite/sear-domain-matrix';
 import type { CellHighlightRule } from '@searsuite/sear-plugin-cell-highlight';
@@ -7,31 +12,6 @@ import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-co
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
 import { AddCellHighlightRuleCommand, CellHighlightKind, CellHighlightStyle, CellHighlightTextOperator, CellHighlightValueOperator, ReadCellHighlightRulesQuery, RemoveCellHighlightRuleCommand, UpdateCellHighlightRuleCommand, type CellHighlightCondition } from '@searsuite/sear-plugin-cell-highlight';
 type Selection = { anchor: [number, number]; focus: [number, number] };
-/** Selection bounds used to filter the conditional formatting rule list. */
-export type ConditionalRuleBounds = {
-  /** Zero-based index of the first selected row. */
-  top: number;
-  /** Zero-based index of the first selected column. */
-  left: number;
-  /** Inclusive zero-based index of the last selected row. */
-  bottom: number;
-  /** Inclusive zero-based index of the last selected column. */
-  right: number;
-};
-/** One rendered rule with its position in the shared priority order. */
-export type ConditionalRuleListRow = {
-  /** Sort position across all rule providers. Lower numbers appear first. */
-  priority: number;
-  /** Row element to append to the rule list after sorting. */
-  node: HTMLElement;
-};
-/** Contributes additional rule rows for the requested scope. */
-export type ConditionalRuleListExtension = (
-  scope: 'selection' | 'sheet',
-  bounds: ConditionalRuleBounds | null,
-  render: () => void
-) => ConditionalRuleListRow[];
-
 const kindLabels: Readonly<Record<CellHighlightKind, string>> = {
   [CellHighlightKind.Value]: 'Cell value',
   [CellHighlightKind.Text]: 'Specific text',
@@ -71,7 +51,7 @@ const styleLabels: Readonly<Record<CellHighlightStyle, string>> = {
 };
 
 /** Host-only editor for plugin-owned conditional highlight rules. */
-export class WebCellHighlightDialog {
+export class WebCellHighlightDialog extends CellHighlightDialogAdapter {
   readonly #dialog: WebToolbarDialog;
   readonly #commands: SheetCommandBus;
   readonly #queries: SheetQueryRegistry;
@@ -90,6 +70,7 @@ export class WebCellHighlightDialog {
     getSelections: () => Selection[] = () => [this.#getSelection()].filter((range): range is Selection => !!range),
     getAdditionalRules: ConditionalRuleListExtension = () => []
   ) {
+    super();
     this.#dialog = dialog;
     this.#commands = commands;
     this.#queries = queries;
@@ -287,8 +268,14 @@ export class WebCellHighlightDialog {
           onCancel?.();
           return;
         }
-        for (const selection of selections)
-          this.#commands.run(AddCellHighlightRuleCommand, { ...selection, condition, style: fillStyle });
+        if (selections.length > 1 && (selected === CellHighlightKind.Duplicate || selected === CellHighlightKind.Unique)) {
+          this.#commands.run(AddCellHighlightRuleCommand, {
+            ...selections[0]!, additionalRanges: selections.slice(1), condition, style: fillStyle,
+          });
+        } else {
+          for (const selection of selections)
+            this.#commands.run(AddCellHighlightRuleCommand, { ...selection, condition, style: fillStyle });
+        }
         this.destroy();
       },
       onCancel

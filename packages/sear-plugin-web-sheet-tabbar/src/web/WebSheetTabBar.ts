@@ -8,7 +8,7 @@ import { SheetTabBarAdapter } from '../SheetTabBarAdapter';
 import type { SheetTabBarModel } from '../SheetBottomBarModels';
 
 /** Browser DOM adapter for the sheet tabs segment of the bottom bar. */
-export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
+export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement, KeyboardEvent> {
   #container: HTMLElement | null = null;
   #root: HTMLElement | null = null;
   #model: SheetTabBarModel | null = null;
@@ -42,6 +42,18 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
     this.#menu = menu;
   }
 
+  public getFocusedSheetId(): string | undefined {
+    const focused = this.#root?.ownerDocument.activeElement;
+    return focused && this.#root?.contains(focused) ? (focused as HTMLElement).dataset['sheetId'] : undefined;
+  }
+
+  public focusSheetTab(sheetId: string): void {
+    if (!this.#root) return;
+    Array.from(this.#root.querySelectorAll<HTMLButtonElement>('button[data-sheet-id]'))
+      .find((tab) => tab.dataset['sheetId'] === sheetId)
+      ?.focus();
+  }
+
   public mount(target: HTMLElement, model: SheetTabBarModel): void {
     this.#container = target;
     this.#model = model;
@@ -69,10 +81,7 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
     if (!this.#container || !this.#model) return;
     const model = this.#model;
     this.#closeContextMenu();
-    if (this.#root?.parentNode) {
-      this.#root.parentNode.removeChild(this.#root);
-    }
-
+    const document = this.#container.ownerDocument;
     const root = document.createElement('div');
     root.className = 'sear-sheet-bottom-bar__tabs-panel';
 
@@ -116,6 +125,18 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
       tab.dataset['sheetId'] = sheet.id;
       if (sheet.active) tab.setAttribute('aria-current', 'page');
       if (sheet.color) tab.style.setProperty('--sear-sheet-tab-color', sheet.color);
+      tab.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && this.#model?.onCancelCut) {
+          this.#model.onCancelCut();
+          return;
+        }
+        if (!this.#model?.onHistory || event.altKey || !(event.metaKey || event.ctrlKey)) return;
+        const key = event.key.toLowerCase();
+        if (key !== 'z' && key !== 'y') return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.#model.onHistory(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+      });
       tab.addEventListener('click', () => this.#model?.onActivateSheetClick(sheet.id));
       if (model.onRenameSheet) {
         const beginRename = () => {
@@ -192,7 +213,11 @@ export class WebSheetTabBar extends SheetTabBarAdapter<HTMLElement> {
     root.append(sheets, add);
     if (this.#actions) root.appendChild(this.#actions);
     root.appendChild(tabs);
-    this.#container.appendChild(root);
+    if (this.#root?.parentNode === this.#container) this.#root.replaceWith(root);
+    else {
+      this.#root?.remove();
+      this.#container.appendChild(root);
+    }
     this.#root = root;
   }
 

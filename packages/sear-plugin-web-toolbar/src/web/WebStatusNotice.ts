@@ -1,7 +1,8 @@
+import { StatusNoticeAdapter } from '../StatusNoticeAdapter';
 import type { Platform } from '@searsuite/sear-foundation-platform';
 
 /** One transient status element, owned by its control even when no editor is mounted. */
-export class WebStatusNotice {
+export class WebStatusNotice extends StatusNoticeAdapter<Document> {
   readonly #platform: Platform;
   readonly #className: string;
   #element: HTMLElement | undefined;
@@ -9,6 +10,7 @@ export class WebStatusNotice {
 
   /** Uses the supplied platform for timers and the CSS class for each status element. */
   public constructor(platform: Platform, className: string) {
+    super();
     this.#platform = platform;
     this.#className = className;
   }

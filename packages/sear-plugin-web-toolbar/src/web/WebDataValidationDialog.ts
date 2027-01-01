@@ -1,3 +1,7 @@
+import { dataValidationKindLabels } from '../dataValidationKindLabels';
+export { dataValidationKindLabels } from '../dataValidationKindLabels';
+import { createWebToolbarSurfaces, type WebControlEvents } from './WebToolbarSurfaceFactory';
+import { DataValidationDialogAdapter } from '../DataValidationDialogAdapter';
 import type { WebToolbarDialog } from './WebToolbarBindings';
 import type { PositionedRangeRule } from '@searsuite/sear-domain-matrix';
 import { parseConditionalRuleRange } from '../parseConditionalRuleRange';
@@ -5,30 +9,12 @@ import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { type Platform } from '@searsuite/sear-foundation-platform';
 import { type IFormulaParser } from '@searsuite/sear-domain-formula-engine';
 import { FormulaParser } from '@searsuite/sear-domain-formula-engine-ts';
-import { WebControlEventScope } from './WebControlEventScope';
 import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
 import { ClearDataValidationRulesCommand, DataValidationDropdownMode, DataValidationInputPolicy, DataValidationKind, DataValidationOperator, DataValidationTextMode, hasIntegerSolution, parseDataValidationDate, ReadDataValidationRulesQuery, RemoveDataValidationRuleCommand, SetDataValidationRuleCommand, type DataValidationCondition, type DataValidationRule } from '@searsuite/sear-plugin-data-validation';
 
 type Selection = { anchor: [number, number]; focus: [number, number] };
 
-export const dataValidationKindLabels: Readonly<Record<DataValidationKind, string>> = {
-  [DataValidationKind.Dropdown]: 'Dropdown',
-  [DataValidationKind.Number]: 'Number',
-  [DataValidationKind.Date]: 'Date',
-  [DataValidationKind.Text]: 'Text content/length',
-  [DataValidationKind.Person]: 'People',
-  [DataValidationKind.Checkbox]: 'Checkbox',
-  [DataValidationKind.Progress]: 'Progress bar',
-  [DataValidationKind.Rating]: 'Rating',
-  [DataValidationKind.Document]: 'Online document',
-  [DataValidationKind.Link]: 'Link',
-  [DataValidationKind.Image]: 'Image in cell',
-  [DataValidationKind.Attachment]: 'Attachment',
-  [DataValidationKind.IdentityCard]: 'ID number',
-  [DataValidationKind.Phone]: 'Mobile number',
-  [DataValidationKind.Formula]: 'Custom formula',
-};
 const comparisonLabels: Readonly<Partial<Record<DataValidationOperator, string>>> = {
   [DataValidationOperator.Equal]: 'Equal to',
   [DataValidationOperator.NotEqual]: 'Not equal to',
@@ -52,7 +38,7 @@ function defaultErrorMessage(kind: DataValidationKind): string {
 }
 
 /** Web host editor for the feature-owned validation rules. */
-export class WebDataValidationDialog {
+export class WebDataValidationDialog extends DataValidationDialogAdapter {
   readonly #dialog: WebToolbarDialog;
   readonly #commands: SheetCommandBus;
   readonly #queries: SheetQueryRegistry;
@@ -62,7 +48,7 @@ export class WebDataValidationDialog {
   readonly #canEvaluateKind: (kind: DataValidationKind) => boolean;
   readonly #formulaParser: Pick<IFormulaParser, 'parse'>;
 
-  readonly #controls: WebControlEventScope;
+  readonly #controls: WebControlEvents;
   #root: HTMLElement | null = null;
 
   public constructor(
@@ -73,8 +59,10 @@ export class WebDataValidationDialog {
     platform: Platform,
     getSelections: () => Selection[] = () => [this.#getSelection()].filter((range): range is Selection => !!range),
     canEvaluateKind: (kind: DataValidationKind) => boolean = () => true,
-    formulaParser: Pick<IFormulaParser, 'parse'> = new FormulaParser()
+    formulaParser: Pick<IFormulaParser, 'parse'> = new FormulaParser(),
+    events?: WebControlEvents,
   ) {
+    super();
     this.#dialog = dialog;
     this.#commands = commands;
     this.#queries = queries;
@@ -83,7 +71,7 @@ export class WebDataValidationDialog {
     this.#getSelections = getSelections;
     this.#canEvaluateKind = canEvaluateKind;
     this.#formulaParser = formulaParser;
-    this.#controls = new WebControlEventScope(platform);
+    this.#controls = events ?? createWebToolbarSurfaces().createEvents(platform);
   }
 
   public destroy(): void {
@@ -96,7 +84,8 @@ export class WebDataValidationDialog {
   public openCreate(
     initialKind: DataValidationKind = DataValidationKind.Dropdown,
     existing?: PositionedRangeRule<DataValidationRule>,
-    onCancel?: () => void
+    onCancel?: () => void,
+    onSaved?: () => void
   ): void {
     const selections = existing ? [] : this.#getSelections();
     const selection = selections.at(-1) ?? this.#getSelection();
@@ -248,6 +237,7 @@ export class WebDataValidationDialog {
     const save = button('OK');
     save.dataset['role'] = 'confirm';
     this.#controls.listen(save, 'click', () => {
+      activateTab(0);
       const parsed = range.value.split(',').map((part) => parseConditionalRuleRange(part.trim()));
       if (!parsed.length || parsed.some((part) => !part)) {
         range.setCustomValidity('Enter a valid cell range.');
@@ -287,13 +277,14 @@ export class WebDataValidationDialog {
         ...(promptEnabled.checked && inputMessage.value ? { inputMessage: inputMessage.value } : {}),
       };
       try {
-        for (const target of parsed)
-          this.#commands.run(SetDataValidationRuleCommand, {
-            ...target!,
-            rule,
-            ...(existing ? { id: existing.rule.id } : {}),
-          });
+        this.#commands.run(SetDataValidationRuleCommand, {
+          ...parsed[0]!,
+          ...(parsed.length > 1 ? { additionalRanges: parsed.slice(1).map((area) => area!) } : {}),
+          rule,
+          ...(existing ? { id: existing.rule.id } : {}),
+        });
         this.destroy();
+        onSaved?.();
       } catch (cause) {
         let error = panel.querySelector<HTMLElement>('[role="alert"]');
         if (!error) {
@@ -333,14 +324,14 @@ export class WebDataValidationDialog {
     const render = () => {
       this.#controls.release(list);
       list.replaceChildren();
-      const selection = this.#getSelection();
-      const bounds = selection && parseConditionalRuleRange(formatRange(selection.anchor, selection.focus));
+      const selections = this.#getSelections().map(({ anchor, focus }) =>
+        parseConditionalRuleRange(formatRange(anchor, focus)));
       const rules = this.#queries
         .run(ReadDataValidationRulesQuery, void 0)
         .filter(
           ({ row, column, rule }) =>
             scope.value === 'sheet' ||
-            (bounds &&
+            selections.some((bounds) => bounds &&
               row <= bounds.focus[0] &&
               column <= bounds.focus[1] &&
               rule.endRow >= bounds.anchor[0] &&
@@ -395,9 +386,9 @@ export class WebDataValidationDialog {
     actions.className = 'sear-cell-highlight-actions';
     const clear = button('Clear current selection');
     this.#controls.listen(clear, 'click', () => {
-      const range = this.#getSelection();
+      const [range, ...additionalRanges] = this.#getSelections();
       if (range) {
-        this.#commands.run(ClearDataValidationRulesCommand, { range });
+        this.#commands.run(ClearDataValidationRulesCommand, { range, ...(additionalRanges.length ? { additionalRanges } : {}) });
         render();
       }
     });
@@ -764,6 +755,11 @@ export class WebDataValidationDialog {
           second.reportValidity();
           return null;
         }
+        if (!second.closest('label')!.hidden && Number(first.value) > Number(second.value)) {
+          second.setCustomValidity('The upper bound cannot be less than the lower bound.');
+          second.reportValidity();
+          return null;
+        }
       }
       return {
         kind,
@@ -812,14 +808,14 @@ function button(label: string): HTMLButtonElement {
   element.textContent = label;
   return element;
 }
-function input(label: string, value: string, events: WebControlEventScope): HTMLInputElement {
+function input(label: string, value: string, events: WebControlEvents): HTMLInputElement {
   const element = document.createElement('input');
   element.value = value;
   element.setAttribute('aria-label', label);
   events.listen(element, 'input', () => element.setCustomValidity(''));
   return element;
 }
-function datePicker(label: string, textInput: HTMLInputElement, events: WebControlEventScope): HTMLInputElement {
+function datePicker(label: string, textInput: HTMLInputElement, events: WebControlEvents): HTMLInputElement {
   const picker = document.createElement('input');
   picker.type = 'date';
   picker.setAttribute('aria-label', label);

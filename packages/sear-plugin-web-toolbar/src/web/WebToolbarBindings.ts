@@ -1,52 +1,47 @@
-import { WebStatusNotice } from './WebStatusNotice';
+import type { ToolbarBindingFactory } from '../ToolbarBindingFactory';
+import { createToolbarBindingFactory } from './WebToolbarBindingFactory';
+import { ToolbarBindingsAdapter, type ToolbarShortcut } from '../ToolbarBindingsAdapter';
+import type { ToolbarPanelAdapter } from '../ToolbarPanelAdapter';
+import type { ToolbarDialogAdapter } from '../ToolbarDialogAdapter';
+import type { ToolbarHintAdapter } from '../ToolbarHintAdapter';
+import type { StatusNoticeAdapter } from '../StatusNoticeAdapter';
 import { type PresentationCommandBus } from '@searsuite/sear-assembly-commands';
-import { CloseOverlayCommand, OpenOverlayCommand, type OverlayPlugin } from '@searsuite/sear-render';
+import type { OverlayPlugin } from '@searsuite/sear-render';
 import { EditorShortcutScope, type FocusPlugin, type ShortcutEvent, type ShortcutPlugin } from '@searsuite/sear-render-input';
 import type { Platform } from '@searsuite/sear-foundation-platform';
 
 type ShortcutHandler = (event: ShortcutEvent) => boolean;
 
-/** Connects a mounted control to its feature's editor-local shortcut registration. */
-export type WebToolbarShortcut = (handle: ShortcutHandler) => () => void;
+export type WebToolbarShortcut = ToolbarShortcut;
+export type WebToolbarPanel = ToolbarPanelAdapter<HTMLElement, KeyboardEvent>;
+export type WebToolbarHint = ToolbarHintAdapter;
+export type WebToolbarDialog = ToolbarDialogAdapter<HTMLElement>;
+export type WebToolbarBindingPort = ToolbarBindingsAdapter<HTMLElement, KeyboardEvent, Document>;
 
-/** A transient native control in the shared presentation stack. */
-export interface WebToolbarPanel {
-  /** True while this panel is the editor's top interactive overlay. */
-  readonly active: boolean;
-  /** Forwards an unhandled Escape key to this panel's shortcut stack outside IME composition. */
-  handleEscape(event: KeyboardEvent): void;
-  /** Opens the panel with cleanup and focus restoration callbacks. Pass a root to limit focus ownership to its descendants. */
-  open(remove: () => void, restoreFocus: () => void, focusWithin?: HTMLElement): void;
-  /** Removes the panel and optionally restores focus if it was the active overlay. */
-  close(restoreFocus?: boolean): void;
-}
-
-/** Informational content that follows overlay teardown without taking focus or claiming Escape. */
-export interface WebToolbarHint {
-  /** Registers the visible hint's cleanup callback without taking keyboard focus. Repeated calls while visible are ignored. */
-  show(remove: () => void): void;
-  /** Removes the hint from the editor's overlay stack and runs its cleanup once. */
-  close(): void;
-}
-
-/** Native dialog registered at assembly time and mounted only while its feature is open. */
-export interface WebToolbarDialog {
-  /** Attaches keyboard dismissal to a dialog root. A non-modal dialog yields input when focus moves outside it. */
-  mount(root: HTMLElement, cancel: () => void, options?: { nonModal?: boolean; restoreFocus?: () => void }): void;
-  /** Detaches the current dialog without invoking its cancellation callback. Focus restoration is opt-in. */
-  close(restoreFocus?: boolean): void;
+// A host may override every control or use shortcuts alone. Only materialize defaults on demand.
+export function lazyToolbarBindingFactory(factory?: ToolbarBindingFactory<HTMLElement, KeyboardEvent, Document>) {
+  return () => factory ??= createToolbarBindingFactory();
 }
 
 /** Registers features during DI assembly. DOM controls may mount and unmount after registration closes. */
-export class WebToolbarBindings {
+export class WebToolbarBindings extends ToolbarBindingsAdapter<HTMLElement, KeyboardEvent, Document> {
   readonly #commands: PresentationCommandBus;
   readonly #overlays: OverlayPlugin;
   readonly #shortcuts: ShortcutPlugin;
   readonly #focus: FocusPlugin;
   readonly #releases: Array<() => void> = [];
 
+  readonly #factory: () => ToolbarBindingFactory<HTMLElement, KeyboardEvent, Document>;
+  readonly #createNotice: (platform: Platform, appearance: string) => StatusNoticeAdapter<Document>;
+  readonly #own = (release: () => void) => this.#releases.push(release);
+
   /** Connects one toolbar's registrations to the command, overlay, shortcut and focus services of the same editor. */
-  public constructor(commands: PresentationCommandBus, overlays: OverlayPlugin, shortcuts: ShortcutPlugin, focus: FocusPlugin) {
+  public constructor(commands: PresentationCommandBus, overlays: OverlayPlugin, shortcuts: ShortcutPlugin, focus: FocusPlugin,
+    createNotice?: (platform: Platform, appearance: string) => StatusNoticeAdapter<Document>,
+    factory?: ToolbarBindingFactory<HTMLElement, KeyboardEvent, Document>) {
+    super();
+    this.#factory = lazyToolbarBindingFactory(factory);
+    this.#createNotice = createNotice ?? ((p, style) => this.#factory().createNotice(p, style));
     this.#focus = focus;
     this.#commands = commands;
     this.#overlays = overlays;
@@ -92,126 +87,21 @@ export class WebToolbarBindings {
     };
   }
 
-  /** Each feature owns a single panel and supplies its current DOM cleanup and focus target on open. */
   public panel(key: string): WebToolbarPanel {
-    const commands = this.#commands;
-    const overlays = this.#overlays;
-    const shortcuts = this.#shortcuts;
-    let remove: (() => void) | undefined;
-    let focus: (() => void) | undefined;
-    let focusWithin: HTMLElement | undefined;
-    this.#releases.push(overlays.register({
-      key,
-      priority: 100,
-      ownsFocus: () => !focusWithin || focusWithin.contains(focusWithin.ownerDocument.activeElement),
-      onClose: () => {
-        const release = remove;
-        remove = undefined;
-        focusWithin = undefined;
-        release?.();
-      },
-      restoreFocus: () => {
-        const restore = focus;
-        focus = undefined;
-        restore?.();
-      },
-    }));
-    return {
-      get active() { return overlays.active === key; },
-      // Native menu buttons keep their own keys in the capture phase. Route unhandled
-      // Escape here so it cannot reach another editor's document-level listeners.
-      handleEscape(event) {
-        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
-            event.keyCode === 229 || overlays.active !== key) return;
-        if (!shortcuts.dispatch({ key: event.key, fallback: true })) return;
-        event.preventDefault();
-        event.stopPropagation();
-      },
-      open(cleanup, restoreFocus, nonModalRoot) {
-        this.close();
-        commands.run(OpenOverlayCommand, key);
-        remove = cleanup;
-        focus = restoreFocus;
-        focusWithin = nonModalRoot;
-      },
-      close(restoreFocus = false) {
-        if (remove) commands.run(CloseOverlayCommand, { key, restoreFocus });
-        focus = undefined;
-      },
-    };
+    return this.#factory().createPanel(key, this.#commands, this.#overlays, this.#shortcuts, this.#own);
   }
 
-  /** Route cancellation and opted-in button shortcuts from the top dialog, preserving form input and IME. */
   public dialog(key: string, buttonShortcuts: readonly string[] = []): WebToolbarDialog {
-    const panel = this.panel(key);
-    const shortcuts = this.#shortcuts;
-    let dismiss: (() => void) | undefined;
-    return {
-      mount(root, cancel, options) {
-        this.close();
-        const onKey = (event: KeyboardEvent) => {
-          // A modeless inspector leaves Escape to its selector. In a modal dialog
-          // an unconsumed Escape from the initially focused selector cancels the dialog.
-          if (options?.nonModal && event.target instanceof HTMLSelectElement) return;
-          if (event.key === 'Escape') return panel.handleEscape(event);
-          if (!panel.active || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
-            !buttonShortcuts.includes(event.key) || !(event.target instanceof HTMLButtonElement) ||
-            root.ownerDocument.activeElement !== event.target) return;
-          const { key, code, ctrlKey, metaKey, altKey, shiftKey, repeat } = event;
-          if (!shortcuts.dispatch({ key, code, ctrlKey, metaKey, altKey, shiftKey, repeat, fallback: true })) return;
-          event.preventDefault();
-          event.stopPropagation();
-        };
-        root.addEventListener('keydown', onKey);
-        dismiss = cancel;
-        panel.open(() => {
-          root.removeEventListener('keydown', onKey);
-          const onDismiss = dismiss;
-          dismiss = undefined;
-          onDismiss?.();
-        }, options?.restoreFocus ?? (() => {}), options?.nonModal ? root : undefined);
-      },
-      close(restoreFocus = false) {
-        dismiss = undefined;
-        panel.close(restoreFocus);
-      },
-    };
+    return this.#factory().createDialog(this.panel(key), this.#shortcuts, buttonShortcuts);
   }
 
-  /** Keeps in-place hints out of the modal and keyboard focus stacks. */
   public hint(key: string): WebToolbarHint {
-    let remove: (() => void) | undefined;
-    this.#releases.push(this.#overlays.register({
-      key, priority: 0, passive: true,
-      onClose: () => {
-        const dispose = remove;
-        remove = undefined;
-        dispose?.();
-      },
-    }));
-    return {
-      show: (cleanup) => {
-        if (remove) return;
-        this.#commands.run(OpenOverlayCommand, key);
-        remove = cleanup;
-      },
-      close: () => {
-        if (remove) this.#commands.run(CloseOverlayCommand, { key });
-      },
-    };
+    return this.#factory().createHint(key, this.#commands, this.#overlays, this.#own);
   }
 
   /** A passive status message belongs only to its editor, even in a shared document. */
-  public notice(key: string, platform: Platform, className: string) {
-    const notice = new WebStatusNotice(platform, className);
-    const hint = this.hint(key);
-    return {
-      close: hint.close,
-      show: (document: Document, text: string) => {
-        hint.show(() => notice.close());
-        notice.show(document, text, hint.close);
-      },
-    };
+  public notice(key: string, platform: Platform, className: string): StatusNoticeAdapter<Document> {
+    return this.#factory().bindNotice(this.hint(key), this.#createNotice(platform, className), this.#own);
   }
 
   /** Releases all contributions once, when the owning toolbar leaves its DI scope. */

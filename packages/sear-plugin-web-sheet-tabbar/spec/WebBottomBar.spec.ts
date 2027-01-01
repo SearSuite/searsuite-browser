@@ -1,11 +1,13 @@
+import { createWebToolbarSurfaces, ToolbarControlFactory, ToolbarSurfaceFactory } from '@searsuite/sear-plugin-web-toolbar';
 import { Container, Scope } from '@searsuite/sear-foundation-di';
 import { EditorLifecycleStack, installPresentationPlugin, installPresentationPlugins } from '@searsuite/sear-assembly-plugin';
 import { Scroller } from '@searsuite/sear-render-scroll';
-import { OverlayPlugin } from '@searsuite/sear-render';
+import { OverlayPlugin, ReadSheetFocusHighlightQuery, ReadSheetZoomQuery, SetSheetFocusHighlightCommand, SheetZoomObservation } from '@searsuite/sear-render';
+import { CommandExecutionPhase } from '@searsuite/sear-foundation-common';
 import { PresentationCommandBus } from '@searsuite/sear-assembly-commands';
 import { FocusPlugin, ShortcutPlugin, KeyboardRouter, TextInput } from '@searsuite/sear-render-input';
 import { WebKeyboardRouter, WebPlatform, WebTextInput } from '@searsuite/sear-browser-adapters';
-import type { Platform } from '@searsuite/sear-foundation-platform';
+import { Platform } from '@searsuite/sear-foundation-platform';
 import { createWorkbookDocumentState } from '@searsuite/sear-domain-workbook';
 import { createWorkbookEditor, type WorkbookSheetEditorFactoryInput } from '@searsuite/sear-assembly-workbook';
 import { WorkbookCommandBus } from '@searsuite/sear-assembly-workbook-kernel';
@@ -13,10 +15,13 @@ import { SheetQueryRegistry, type SheetCommandBus } from '@searsuite/sear-assemb
 import { type SheetEditor } from '@searsuite/sear-assembly-commands';
 import { type SheetEditorAdapters } from '@searsuite/sear-assembly-setup';
 import { type SheetDocumentState } from '@searsuite/sear-assembly-sheet-state';
-import { SelectRangeCommand } from '@searsuite/sear-plugin-selection';
+import { GetSelectionStats, SelectRangeCommand } from '@searsuite/sear-plugin-selection';
 import { IsCellEditingQuery } from '@searsuite/sear-plugin-cell-editor';
 import {
   WebBottomBar,
+  type WebBottomBarCreateSheetStateInput,
+  createWebBottomBar,
+  type WorkbookBottomBarAdapter,
   SheetStatusBarAdapter,
   SheetTabBarAdapter,
   WebSheetStatusBar,
@@ -91,7 +96,9 @@ describe('WebBottomBar', () => {
   });
 
   function createPlatform(): jest.Mocked<Platform> {
+    let nextId = 4;
     return {
+      createId: jest.fn((prefix) => `${prefix}-${nextId++}`),
       requestAnimationFrame: jest.fn(),
       cancelAnimationFrame: jest.fn(),
       setTimeout: jest.fn(() => 2),
@@ -105,13 +112,14 @@ describe('WebBottomBar', () => {
     } as unknown as jest.Mocked<Platform>;
   }
 
-  function createWorkbook(bar?: WebBottomBar, surface?: HTMLElement, onInput?: (input: WebTextInput) => void) {
+  function createWorkbook(
+    bar?: Pick<WorkbookBottomBarAdapter<unknown, unknown>, 'createShortcutPlugin'>,
+    surface?: HTMLElement, onInput?: (input: WebTextInput) => void, configure?: (container: Container) => void,
+  ) {
     return createWorkbookEditor({
       presentationPlugins: bar ? [bar.createShortcutPlugin()] : [],
       adapters: {
-        platform: class WorkbookTestPlatform {
-          public warn(): void {}
-        },
+        platformInstance: createPlatform(),
       } as unknown as SheetEditorAdapters,
       documentState: createWorkbookDocumentState<SheetDocumentState>({
         id: 'book-1',
@@ -146,6 +154,7 @@ describe('WebBottomBar', () => {
         installPresentationPlugin(container, FocusPlugin, undefined, lifecycle);
         installPresentationPlugin(container, ShortcutPlugin, undefined, lifecycle);
         installPresentationPlugin(container, OverlayPlugin, undefined, lifecycle);
+        configure?.(container);
         installPresentationPlugins(container, lifecycle, configuration, []);
         return {
           commands: {
@@ -163,6 +172,210 @@ describe('WebBottomBar', () => {
       },
     });
   }
+
+  it.each(['surface', 'control'] as const)('uses the editor %s factory for panels, feedback and focus after changing sheets', (source) => {
+    const defaults = createWebToolbarSurfaces();
+    const defaultBindings = jest.spyOn(defaults, 'createBindings');
+    const defaultNotice = jest.spyOn(defaults, 'createNotice');
+    const defaultFocus = jest.spyOn(defaults, 'focusSheetSurface');
+    const bar = createWebBottomBar(createPlatform(), defaults);
+    const surface = document.createElement('canvas');
+    const target = document.createElement('div');
+    document.body.append(surface, target);
+    const factories: Array<ReturnType<typeof createWebToolbarSurfaces>> = [];
+    const workbook = createWorkbook(bar, surface, undefined, (container) => {
+      const factory = createWebToolbarSurfaces();
+      jest.spyOn(factory, 'createBindings');
+      jest.spyOn(factory, 'createNotice');
+      jest.spyOn(factory, 'focusSheetSurface');
+      factories.push(factory);
+      container.registerInstance(ToolbarControlFactory.symbol, { defaultSurfaces: source === 'control' ? factory : defaults });
+      if (source === 'surface') container.registerInstance(ToolbarSurfaceFactory.symbol, factory);
+    });
+    try {
+      bar.mount(target, { workbook: { editor: workbook, createSheetState: () => ({} as SheetDocumentState) } });
+      expect(factories[0].createBindings).toHaveBeenCalledTimes(1);
+      expect(factories[0].createNotice).toHaveBeenCalledTimes(1);
+      target.querySelector<HTMLElement>('.sear-sheet-bottom-bar__add')!.click();
+      expect(factories).toHaveLength(2);
+      expect(factories[1].createBindings).toHaveBeenCalledTimes(1);
+      expect(factories[1].createNotice).toHaveBeenCalledTimes(1);
+      expect(factories[1].focusSheetSurface).toHaveBeenCalledWith(surface);
+      expect(factories[0].focusSheetSurface).not.toHaveBeenCalled();
+      expect(defaultFocus).not.toHaveBeenCalled();
+      expect(defaultBindings).not.toHaveBeenCalled();
+      expect(defaultNotice).not.toHaveBeenCalled();
+    } finally {
+      bar.destroy();
+      workbook.destroy();
+    }
+  });
+
+  it('uses the mounted Sheet platform for each add and releases stale selection timers with their owner', () => {
+    const bar = createWebBottomBar('active-sheet');
+    const target = document.createElement('div');
+    const platforms: jest.Mocked<Platform>[] = [];
+    const workbook = createWorkbook(bar, undefined, undefined, (container) => {
+      const instance = createPlatform();
+      platforms.push(instance);
+      instance.createId.mockReturnValue('local-' + platforms.length);
+      container.registerBorrowedInstance(Platform.symbol, instance);
+    });
+    try {
+      bar.mount(target, { workbook: { editor: workbook, createSheetState: () => ({} as SheetDocumentState) } });
+      for (const index of [0, 1]) {
+        const current = workbook.sheets.getActiveEditor();
+        const subscribe = jest.mocked(current.commands.subscribe);
+        const listener = subscribe.mock.calls.at(-1)![0];
+        listener({ phase: CommandExecutionPhase.Completed, result: { execution: { operationCount: 1 } } } as Parameters<typeof listener>[0]);
+        expect(platforms[index].setTimeout).toHaveBeenCalledTimes(1);
+        target.querySelector<HTMLElement>('.sear-sheet-bottom-bar__add')!.click();
+        expect(workbook.sheets.getActiveId()).toBe('local-' + (index + 1));
+        expect(platforms[index].createId).toHaveBeenCalledTimes(1);
+        expect(platforms[index].clearTimeout).toHaveBeenCalledWith(2);
+      }
+      expect(platforms[2].createId).not.toHaveBeenCalled();
+    } finally {
+      bar.destroy();
+      workbook.destroy();
+    }
+  });
+
+  it('retains the receiver of a host-owned sheet state factory', () => {
+    const bar = createWebBottomBar(createPlatform());
+    const workbook = createWorkbook(bar);
+    const target = document.createElement('div');
+    class Binding {
+      readonly editor = workbook;
+      readonly #states: string[] = [];
+      get created() { return this.#states; }
+      createSheetState(input: WebBottomBarCreateSheetStateInput) {
+        this.#states.push(input.sheetId);
+        return {} as SheetDocumentState;
+      }
+    }
+    const binding = new Binding();
+    try {
+      bar.mount(target, { workbook: binding });
+      target.querySelector<HTMLElement>('.sear-sheet-bottom-bar__add')!.click();
+      expect(binding.created).toEqual([workbook.sheets.getActiveId()]);
+    } finally {
+      bar.destroy();
+      workbook.destroy();
+    }
+  });
+
+  it('creates standalone feedback only when needed and closes it on remount', () => {
+    const surfaces = createWebToolbarSurfaces();
+    const notice = { show: jest.fn(), close: jest.fn() };
+    const createNotice = jest.spyOn(surfaces, 'createNotice').mockReturnValue(notice);
+    const bar = createWebBottomBar(createPlatform(), surfaces);
+    const target = document.createElement('div');
+    bar.mount(target);
+    expect(createNotice).not.toHaveBeenCalled();
+    target.querySelector<HTMLElement>('.sear-sheet-bottom-bar__add')!.click();
+    expect(notice.show).toHaveBeenCalledWith(document, 'Not implemented yet');
+    bar.mount(target);
+    expect(notice.close).toHaveBeenCalledTimes(1);
+    bar.destroy();
+    expect(notice.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates a host status adapter without looking up elements in the default status bar', () => {
+    const platform = createPlatform();
+    const bar = createWebBottomBar(platform);
+    const workbook = createWorkbook();
+    const editor = workbook.sheets.getActiveEditor();
+    const target = document.createElement('div');
+    let sum = 3;
+    let highlight = false;
+    editor.queries.register(GetSelectionStats, () => ({ sum, numericCount: 1, nonEmptyCount: 1 }));
+    editor.queries.register(ReadSheetZoomQuery, () => 1);
+    editor.queries.register(ReadSheetFocusHighlightQuery, () => highlight);
+    const release = jest.fn();
+    const subscribe = jest.fn(() => release);
+    Object.assign(editor.observations, { subscribe });
+    const statusBar = { mount: jest.fn(), update: jest.fn(), destroy: jest.fn() };
+    try {
+      bar.mount(target, { workbook: { editor: workbook }, statusBar });
+      expect(target.querySelector('.sear-sheet-bottom-bar__status')).toBeNull();
+      expect(statusBar.mount).toHaveBeenCalledTimes(1);
+      expect(statusBar.destroy).not.toHaveBeenCalled();
+      expect(subscribe).toHaveBeenCalledWith(SheetZoomObservation, expect.any(Function));
+      const zoom = (subscribe as jest.Mock).mock.calls.at(-1)[1];
+      const notify = (editor.commands.subscribe as jest.Mock).mock.calls.at(-1)[0];
+      zoom(1.25);
+      expect(statusBar.update).toHaveBeenLastCalledWith(expect.objectContaining({ zoomText: '125%' }));
+      highlight = true;
+      notify({ phase: CommandExecutionPhase.Completed, id: SetSheetFocusHighlightCommand.id });
+      expect(statusBar.update).toHaveBeenLastCalledWith(expect.objectContaining({ focusHighlightEnabled: true }));
+      sum = 9;
+      notify({ phase: CommandExecutionPhase.Completed, id: SelectRangeCommand.id, result: { execution: { operationCount: 1 } } });
+      const stale = platform.setTimeout.mock.calls.at(-1)![0];
+      notify({ phase: CommandExecutionPhase.Completed, id: SelectRangeCommand.id, result: { execution: { operationCount: 1 } } });
+      const flush = platform.setTimeout.mock.calls.at(-1)![0];
+      statusBar.update.mockClear();
+      stale();
+      expect(statusBar.update).not.toHaveBeenCalled();
+      flush();
+      expect(statusBar.update).toHaveBeenLastCalledWith(expect.objectContaining({
+        statusText: 'Sum: 9\u2003Average: 9\u2003Count: 1', zoomText: '125%', focusHighlightEnabled: true,
+      }));
+      bar.destroy();
+      expect(release).toHaveBeenCalledTimes(1);
+      statusBar.update.mockClear();
+      flush();
+      expect(statusBar.update).not.toHaveBeenCalled();
+    } finally {
+      bar.destroy();
+      workbook.destroy();
+    }
+    expect(statusBar.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains focus through the host tab adapter when switching and remounting', () => {
+    const bar = createWebBottomBar(createPlatform());
+    const workbook = createWorkbook();
+    const target = document.createElement('div');
+    const tabBar = {
+      getFocusedSheetId: () => 'sheet-2', focusSheetTab: jest.fn(),
+      mount: jest.fn(), update: jest.fn(), destroy: jest.fn(),
+    };
+    try {
+      bar.mount(target, { workbook: { editor: workbook }, tabBar });
+      expect(tabBar.mount).toHaveBeenCalledTimes(1);
+      expect(tabBar.destroy).not.toHaveBeenCalled();
+      const model: SheetTabBarModel = tabBar.mount.mock.calls[0][1];
+      model.onActivateSheetClick('sheet-2');
+      expect(workbook.sheets.getActiveId()).toBe('sheet-2');
+      expect(tabBar.focusSheetTab).toHaveBeenCalledWith('sheet-2');
+      const replacement = { ...tabBar, focusSheetTab: jest.fn() };
+      bar.mount(target, { workbook: { editor: workbook }, tabBar: replacement });
+      expect(replacement.focusSheetTab).toHaveBeenCalledWith('sheet-2');
+      expect(tabBar.destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      bar.destroy();
+      workbook.destroy();
+    }
+  });
+
+  it('connects a custom tab adapter to the active editor menu without a native type check', () => {
+    const bar = new WebBottomBar(createPlatform());
+    const target = document.createElement('div');
+    const workbook = createWorkbook(bar, document.createElement('div'));
+    const bindMenu = jest.fn();
+    const tabBar: SheetTabBarAdapter<HTMLElement, KeyboardEvent> = {
+      bindMenu, mount: jest.fn(), update: jest.fn(), destroy: jest.fn(),
+    };
+    try {
+      bar.mount(target, { workbook: { editor: workbook }, tabBar });
+      expect(bindMenu).toHaveBeenCalledWith(expect.objectContaining({ open: expect.any(Function) }));
+      workbook.destroy();
+      expect(bindMenu).toHaveBeenLastCalledWith(undefined);
+    } finally {
+      bar.destroy();
+    }
+  });
 
   it('registers shortcuts once per Sheet and keeps independent tab controls and host input native', () => {
     const bar = new WebBottomBar(createPlatform());
@@ -309,6 +522,8 @@ describe('WebBottomBar', () => {
     expect(workbook.sheets.getActiveId()).toBe('sheet-2');
     expect(document.activeElement).toBe(target.querySelector('[data-sheet-id="sheet-2"]'));
     expect(document.activeElement).not.toBe(oldTab);
+    expect(target.querySelector('.sear-sheet-bottom-bar')?.firstElementChild)
+      .toBe(target.querySelector('.sear-sheet-bottom-bar__tabs-panel'));
     bottomBar.destroy();
     workbook.destroy();
   });
@@ -591,6 +806,7 @@ describe('WebBottomBar', () => {
 
   it('allows the status bar adapter to be mounted and updated independently', () => {
     const onZoomIn = jest.fn();
+    const oldZoom = jest.fn();
     const statusBar = new WebSheetStatusBar();
     const target = document.createElement('div');
     document.body.appendChild(target);
@@ -601,8 +817,10 @@ describe('WebBottomBar', () => {
       zoomEnabled: true,
       onViewOptionsClick: jest.fn(),
       onZoomOutClick: jest.fn(),
-      onZoomInClick: onZoomIn,
+      onZoomInClick: oldZoom,
     });
+    const plus = target.querySelector<HTMLButtonElement>('[title="Zoom in"]')!;
+    plus.focus();
     statusBar.update({
       statusText: 'Count=2',
       zoomText: '125%',
@@ -614,7 +832,9 @@ describe('WebBottomBar', () => {
 
     expect(target.querySelector('.sear-sheet-bottom-bar__status')?.textContent).toBe('Count=2');
     expect(target.querySelector('.sear-sheet-bottom-bar__zoom-value')?.textContent).toBe('125%');
-    target.querySelectorAll<HTMLElement>('.sear-sheet-bottom-bar__zoom-button').item(1)?.click();
+    expect(document.activeElement).toBe(plus);
+    plus.click();
+    expect(oldZoom).not.toHaveBeenCalled();
     expect(onZoomIn).toHaveBeenCalledTimes(1);
     statusBar.destroy();
     expect(target.querySelector('.sear-sheet-bottom-bar__status-panel')).toBeNull();

@@ -6,7 +6,7 @@
   "packageManager": "pnpm@9.11.0",
   "scripts": {
     "build": "pnpm --filter './packages/**' -r build",
-    "check:architecture": "node ../searsuite/scripts/check-plugin-type-boundaries.mjs --project tsconfig.json",
+    "check:architecture": "node ../searsuite/scripts/check-plugin-type-boundaries.mjs --project tsconfig.json && node scripts/check-host-adapters.mjs && node --test scripts/web-class-reference.checks.mjs",
     "test": "pnpm run check:architecture && jest --runInBand",
     "check:examples:npm": "node scripts/check-npm-examples.mjs"
   },

@@ -24,6 +24,7 @@
     "@searsuite/sear-assembly-workbook-kernel": "0.0.9",
     "@searsuite/sear-browser-adapters": "0.0.9",
     "@searsuite/sear-domain-workbook": "0.0.6",
+    "@searsuite/sear-foundation-di": "0.0.3",
     "@searsuite/sear-plugin-formula": "0.0.9",
     "@searsuite/sear-plugin-web-sheet-tabbar": "0.0.9",
     "@searsuite/sear-plugin-web-toolbar": "0.0.9",

@@ -17,6 +17,15 @@ function createContext(platform: Platform = new WebPlatform()): WebSvgRenderCont
 }
 
 describe('WebSvgRenderContext', () => {
+  it('BUG-1466 measures CJK text in the language of the owning SVG tree', () => {
+    const parent = document.createElement('div');
+    parent.lang = 'zh-CN';
+    const root = document.createElementNS(SVG_NAMESPACE, 'svg');
+    parent.append(root);
+    new WebSvgRenderContext(root);
+    const canvases = jest.mocked(HTMLCanvasElement.prototype.getContext).mock.contexts;
+    expect((canvases.at(-1) as HTMLCanvasElement).lang).toBe('zh-CN');
+  });
   let observerCallback: ResizeObserverCallback | null = null;
 
   beforeAll(() => {
@@ -337,6 +346,37 @@ describe('WebSvgRenderContext', () => {
     context.beginNodeSemantics({});
     context.endNodeSemantics();
     context.beginFrame();
+  });
+
+  it('releases only the requested event when the same listener handles multiple pointer events', () => {
+    const context = createContext();
+    const root = context.getRenderTarget();
+    const listener = jest.fn();
+    context.addClickEventListener(listener);
+    context.addMouseDownEventListener(listener);
+    context.addMouseMoveEventListener(listener);
+    context.addMouseUpEventListener(listener);
+    context.removeClickEventListener(listener);
+    context.removeMouseDownEventListener(listener);
+    for (const type of ['click', 'mousedown', 'mousemove', 'mouseup']) root.dispatchEvent(new MouseEvent(type));
+    expect(listener.mock.calls.map(([event]) => event.type)).toEqual(['mousemove', 'mouseup']);
+    context.removeMouseMoveEventListener(listener);
+    context.removeMouseUpEventListener(listener);
+    root.dispatchEvent(new MouseEvent('mousemove'));
+    root.dispatchEvent(new MouseEvent('mouseup'));
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('retains the newer subscription after calling a previous release more than once', () => {
+    const context = createContext();
+    const listener = jest.fn();
+    const release = context.addEventListener('click', listener);
+    release();
+    context.addClickEventListener(listener);
+    release();
+    context.removeClickEventListener(listener);
+    context.getRenderTarget().dispatchEvent(new MouseEvent('click'));
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('implements attribute and event methods', () => {

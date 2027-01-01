@@ -1,6 +1,7 @@
-import { type WebToolbarBindings, type WebToolbarPanel } from '../WebToolbarBindings';
-import { focusWebSheetSurface } from '../focusWebSheetSurface';
-import { WebControlEventScope } from '../WebControlEventScope';
+import { registerToolbarPicker } from '../../ToolbarPickerBindings';
+import { createWebToolbarSurfaces, type WebControlEvents, type WebToolbarSurfaces } from '../WebToolbarSurfaceFactory';
+import { DropdownControllerAdapter } from '../../DropdownControllerAdapter';
+import { type WebToolbarBindingPort, type WebToolbarPanel } from '../WebToolbarBindings';
 import { type SheetCommandBus, type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { type Platform } from '@searsuite/sear-foundation-platform';
 import { type ObservationRegistry } from '@searsuite/sear-foundation-subscription';
@@ -16,13 +17,10 @@ import {
   type DropdownCellInput,
 } from '@searsuite/sear-plugin-dropdown';
 /** Host picker, keyboard scope and configuration entry for one mounted Sheet. */
-export class WebDropdownController {
+export class WebDropdownController extends DropdownControllerAdapter {
   /** The command may commit the current draft before opening the dropdown. */
-  public static register(bindings: WebToolbarBindings) {
-    return {
-      shortcut: bindings.shortcut('sheet.dropdown', 150, true),
-      panel: bindings.panel('sheet.dropdown'),
-    };
+  public static register(bindings: WebToolbarBindingPort) {
+    return registerToolbarPicker(bindings, 'dropdown');
   }
 
   readonly #overlay: WebToolbarPanel;
@@ -37,7 +35,8 @@ export class WebDropdownController {
   #ownsFocus = false;
   #focusFrame: number | null = null;
   #disposed = false;
-  readonly #controls: WebControlEventScope;
+  readonly #surfaces: WebToolbarSurfaces;
+  readonly #controls: WebControlEvents;
   readonly #disposers: (() => void)[] = [];
   /** Binds typed interaction requests; persistent rule editing stays in the validation dialog. */
   constructor(
@@ -50,7 +49,10 @@ export class WebDropdownController {
     observations: ObservationRegistry,
     configure: (ruleId?: string) => void,
     textInput?: TextInput,
+    events?: WebControlEvents,
+    surfaces: WebToolbarSurfaces = createWebToolbarSurfaces(),
   ) {
+    super();
     this.#overlay = bindings.panel;
     this.#surface = surface;
     this.#platform = platform;
@@ -58,7 +60,8 @@ export class WebDropdownController {
     this.#queries = queries;
     this.#configure = configure;
     this.#textInput = textInput;
-    this.#controls = new WebControlEventScope(platform);
+    this.#surfaces = surfaces;
+    this.#controls = events ?? surfaces.createEvents(platform);
     button.disabled = false;
     button.classList.remove('disabled');
     button.title = 'Dropdown (Alt + Down to open options)';
@@ -84,7 +87,8 @@ export class WebDropdownController {
         { capture: true },
       ),
       bindings.shortcut((key) => {
-        if (!this.#ownsFocus || key.repeat || key.key !== 'ArrowDown' || !key.altKey ||
+        if ((!this.#ownsFocus && !this.#textInput?.owns(document.activeElement)) ||
+            key.repeat || key.key !== 'ArrowDown' || !key.altKey ||
             key.ctrlKey || key.metaKey || key.shiftKey) return false;
         const cell = this.#queries.run(GetActiveCell, undefined);
         if (!cell) return false;
@@ -166,6 +170,8 @@ export class WebDropdownController {
         error.textContent = 'The list has changed. Open it again.';
         return;
       }
+      error.textContent = current.limitMessage ?? '';
+      if (current.limitMessage) return;
       const options = current.options.filter((option) =>
         option.label.toLocaleLowerCase().includes(search.value.toLocaleLowerCase()),
       );
@@ -254,7 +260,7 @@ export class WebDropdownController {
     if (this.#textInput) {
       this.#textInput.startListener();
       this.#ownsFocus = true;
-    } else this.#ownsFocus = focusWebSheetSurface(this.#surface);
+    } else this.#ownsFocus = this.#surfaces.focusSheetSurface(this.#surface);
   }
   /** Removes all scoped listeners and transient controls before editor teardown. */
   public destroy(): void {

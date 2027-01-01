@@ -1,23 +1,23 @@
+import { SheetFreezeMenuAdapter } from '../SheetFreezeMenuAdapter';
 import { type OverlayPlugin } from '@searsuite/sear-render';
-import { WebMenuOverlay } from './WebMenuOverlay';
+import type { MenuOverlayAdapter } from '../MenuOverlayAdapter';
+import { createWebToolbarSurfaces } from './WebToolbarSurfaceFactory';
 import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import { type PresentationCommandBus, type SheetCommandBus } from '@searsuite/sear-assembly-commands';
 import { SetSheetRowsFixedCommand, type FixedRowMatrix } from '@searsuite/sear-plugin-fixed-row';
 import { SetSheetFreezeCommand, type SheetFreezeState } from '@searsuite/sear-plugin-freeze';
 import { Platform } from '@searsuite/sear-foundation-platform';
 
-interface SheetFreezeSelection {
-  readonly anchor: readonly [number, number];
-  readonly focus: readonly [number, number];
-  readonly sheetShape?: readonly [number, number];
-}
+import type { SheetFreezeSelection } from '../SheetFreezeMenuAdapter';
 
 /** Web-only menu for the two independent freeze and fixed-row capabilities. */
-export class WebSheetFreezeMenu {
-  readonly #menu: WebMenuOverlay;
+export class WebSheetFreezeMenu extends SheetFreezeMenuAdapter<HTMLElement> {
+  readonly #menu: MenuOverlayAdapter<HTMLElement>;
 
-  public constructor(platform: Platform, presentation: PresentationCommandBus, overlays: OverlayPlugin) {
-    this.#menu = new WebMenuOverlay('sheet.freezeMenu', platform, presentation, overlays);
+  public constructor(platform: Platform, presentation: PresentationCommandBus, overlays: OverlayPlugin,
+    overlay?: MenuOverlayAdapter<HTMLElement>) {
+    super();
+    this.#menu = overlay ?? createWebToolbarSurfaces().createOverlay('sheet.freezeMenu', platform, presentation, overlays);
   }
 
   public open(

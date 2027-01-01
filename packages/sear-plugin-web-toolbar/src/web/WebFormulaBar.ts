@@ -1,3 +1,5 @@
+import { NameBoxNavigationAdapter, parseAddress } from '../NameBoxNavigationAdapter';
+export { parseAddress } from '../NameBoxNavigationAdapter';
 import { SearFormulaBar } from '@searsuite/sear-assembly-plugin';
 import { SearCoreSheet } from '@searsuite/sear-assembly-core';
 import { SheetI18nStateObservation } from '@searsuite/sear-plugin-i18n';
@@ -5,12 +7,13 @@ import { SheetCommandBus, SheetQueryRegistry } from '@searsuite/sear-assembly-co
 import { Inject, Injectable } from '@searsuite/sear-foundation-di';
 import { Platform } from '@searsuite/sear-foundation-platform';
 import { ObservationRegistry } from '@searsuite/sear-foundation-subscription';
-import { columnIndexToLabel, columnLabelToIndex } from '@searsuite/sear-foundation-utils';
+import { columnIndexToLabel } from '@searsuite/sear-foundation-utils';
 import {
   CancelCellEditCommand,
   CommitCellEditCommand,
   CycleFormulaReferenceCommand,
   FormulaInputAssistObservation,
+  HandleDocumentInputCommand,
   HandleFormulaBarKeyCommand,
   SetFormulaBarDraftCommand,
   SheetFormulaBarObservation,
@@ -19,11 +22,14 @@ import {
 } from '@searsuite/sear-plugin-cell-editor';
 import { EnsureSelectionVisibleCommand, SelectRangeCommand } from '@searsuite/sear-plugin-selection';
 import { ReadSheetCellDataQuery } from '@searsuite/sear-domain-sheet';
+import { SHEET_CLIPBOARD_MIME_TYPE, decodeSheetClipboardFormats, sheetClipboardDraftText } from '@searsuite/sear-plugin-clipboard';
 import { TextInput } from '@searsuite/sear-render-input';
-import { WebControlEventScope } from './WebControlEventScope';
-import { WebSheetAccessibleGrid } from './WebSheetAccessibleGrid';
+import { ToolbarControlFactory } from '../ToolbarControlFactory';
+import type { WebToolbarControls } from './WebToolbarControlFactory';
+import { ToolbarSurfaceFactory } from '../ToolbarSurfaceFactory';
+import { resolveToolbarSurfaces, type WebControlEvents, type WebToolbarSurfaces } from './WebToolbarSurfaceFactory';
+import type { SheetAccessibleGridAdapter } from '../SheetAccessibleGridAdapter';
 import { IFormulaRichResultProvider } from '@searsuite/sear-domain-formula-engine';
-import { focusWebSheetSurface } from './focusWebSheetSurface';
 
 import { formulaBarMarkup, formulaBarStyles } from '../formulaBarLayout';
 
@@ -39,36 +45,9 @@ function rangeLabel(state: SheetFormulaBarState): string {
   return `${cellLabel(range.start[0], range.start[1])}:${cellLabel(range.end[0], range.end[1])}`;
 }
 
-type NameBoxRange = { anchor: [number, number]; focus: [number, number] };
-
-/** Optional host capability for navigation to a named worksheet. */
-export const WebNameBoxNavigationSymbol = Symbol.for('WebNameBoxNavigation');
-/** Host lookup used to resolve sheet references entered in the name box. */
-export interface WebNameBoxNavigation {
-  /** Returns the named Sheet's dimensions and range selector, or undefined if the Sheet cannot be resolved. */
-  findSheet(name: string): { readonly shape: readonly number[]; select(range: NameBoxRange): void } | undefined;
-}
-
-export function parseAddress(
-  text: string,
-  shape: readonly number[]
-): NameBoxRange | null {
-  const address = text.trim();
-  const columns = /^([A-Z]+):([A-Z]+)$/i.exec(address);
-  if (columns) {
-    return { anchor: [0, columnLabelToIndex(columns[1])], focus: [shape[0] - 1, columnLabelToIndex(columns[2])] };
-  }
-  const rows = /^([1-9]\d*):([1-9]\d*)$/.exec(address);
-  if (rows) {
-    return { anchor: [Number(rows[1]) - 1, 0], focus: [Number(rows[2]) - 1, shape[1] - 1] };
-  }
-  const match = /^\$?([A-Z]+)\$?([1-9]\d*)(?::\$?([A-Z]+)\$?([1-9]\d*))?$/i.exec(address);
-  if (!match) return null;
-  const anchor: [number, number] = [Number(match[2]) - 1, columnLabelToIndex(match[1])];
-  const focus: [number, number] = [Number(match[4] ?? match[2]) - 1, columnLabelToIndex(match[3] ?? match[1])];
-  if (![...anchor, ...focus].every(Number.isSafeInteger)) return null;
-  return { anchor, focus };
-}
+/** Compatibility aliases for workbook hosts. */
+export const WebNameBoxNavigationSymbol = NameBoxNavigationAdapter.symbol;
+export type WebNameBoxNavigation = NameBoxNavigationAdapter;
 
 /** Web formula input surface backed by the Sheet editor's own edit session. */
 @Injectable()
@@ -85,7 +64,8 @@ export class WebFormulaBar extends SearFormulaBar {
   /** DI token for the formula bar attached to a Sheet presentation. */
   public static readonly symbol = Symbol.for('WebFormulaBar');
 
-  readonly #events: WebControlEventScope;
+  #events: WebControlEvents | null = null;
+  readonly #surfaces: WebToolbarSurfaces;
   #root: HTMLElement | null = null;
   #style: HTMLStyleElement | null = null;
   #nameInput: HTMLInputElement | null = null;
@@ -100,7 +80,7 @@ export class WebFormulaBar extends SearFormulaBar {
   #expanded = false;
   #writing = false;
   #barOwnsFocus = false;
-  #accessibleGrid: WebSheetAccessibleGrid | null = null;
+  #accessibleGrid: SheetAccessibleGridAdapter<Element> | null = null;
 
   /** Connects the formula bar to the Sheet edit session and optional rich results and cross-Sheet navigation. */
   public constructor(
@@ -112,6 +92,8 @@ export class WebFormulaBar extends SearFormulaBar {
     @Inject(TextInput.symbol) sheetTextInput: TextInput,
     @Inject(IFormulaRichResultProvider.symbol) richResults?: IFormulaRichResultProvider,
     @Inject(WebNameBoxNavigationSymbol, { optional: true }) nameBoxNavigation?: WebNameBoxNavigation,
+    @Inject(ToolbarSurfaceFactory.symbol, { optional: true }) surfaces?: WebToolbarSurfaces,
+    @Inject(ToolbarControlFactory.symbol, { optional: true }) controls?: WebToolbarControls,
   ) {
     super();
     this.#platform = platform;
@@ -122,13 +104,14 @@ export class WebFormulaBar extends SearFormulaBar {
     this.#sheetTextInput = sheetTextInput;
     this.#richResults = richResults;
     this.#nameBoxNavigation = nameBoxNavigation;
-    this.#events = new WebControlEventScope(platform);
+    this.#surfaces = resolveToolbarSurfaces(surfaces, controls);
   }
 
   /** Replaces the previous mount with a name box and formula editor in the supplied HTML element. */
   public mount(target: unknown): void {
-    this.destroy();
+    this.unmount();
     if (!(target instanceof HTMLElement)) return;
+    this.#events = this.#surfaces.createEvents(this.#platform);
     const style = document.createElement('style');
     style.setAttribute('data-sear-formula-bar', '');
     style.textContent = formulaBarStyles;
@@ -175,6 +158,18 @@ export class WebFormulaBar extends SearFormulaBar {
     this.#events.listen(name, 'blur', () => this.#restoreName());
     this.#events.listen(input, 'focus', () => this.#startEdit());
     this.#events.listen(input, 'input', () => this.#writeDraft());
+    this.#events.listen(input, 'paste', (event) => {
+      const clipboard = event.clipboardData;
+      if (!clipboard?.types.includes(SHEET_CLIPBOARD_MIME_TYPE)) return;
+      const payload = decodeSheetClipboardFormats({
+        'text/plain': clipboard.getData('text/plain'),
+        [SHEET_CLIPBOARD_MIME_TYPE]: clipboard.getData(SHEET_CLIPBOARD_MIME_TYPE),
+      });
+      if (!payload?.structured) return;
+      event.preventDefault();
+      input.setRangeText(sheetClipboardDraftText(payload), input.selectionStart, input.selectionEnd, 'end');
+      this.#writeDraft();
+    });
     this.#events.listen(input, 'select', () => this.#writeSelection());
     this.#events.listen(input, 'compositionstart', () => {
       this.#composing = true;
@@ -195,14 +190,16 @@ export class WebFormulaBar extends SearFormulaBar {
       }
       root.dataset['expanded'] = String(this.#expanded);
       updateExpandLabel();
+      const draft = this.#state;
       input.focus({ preventScroll: true });
+      if (draft?.editing) this.#restoreSelection(input, draft);
     });
     const surface = this.#core.renderEngine.renderContext.getRoot();
     if (surface instanceof Element) {
       this.#disposeSurfaceResize = this.#platform.observeResize(surface, () => this.#scheduleActiveCellVisibility());
       const gridId = this.#platform.createId('sear-grid');
       input.setAttribute('data-sear-grid-proxy', gridId);
-      this.#accessibleGrid = new WebSheetAccessibleGrid(gridId);
+      this.#accessibleGrid = this.#surfaces.createAccessibleGrid(gridId);
       this.#accessibleGrid.mount(surface);
       this.#events.listen(surface, 'mouseup', () => {
         if (this.#barOwnsFocus && this.#state?.editing) input.focus({ preventScroll: true });
@@ -213,7 +210,7 @@ export class WebFormulaBar extends SearFormulaBar {
   }
 
   /** Removes the controls and accessible grid, unsubscribes from Sheet updates and cancels pending layout work. */
-  public destroy(): void {
+  public unmount(): void {
     if (this.#ensureVisibleFrame !== null) this.#platform.cancelAnimationFrame(this.#ensureVisibleFrame);
     this.#ensureVisibleFrame = null;
     this.#disposeLocale?.();
@@ -223,7 +220,8 @@ export class WebFormulaBar extends SearFormulaBar {
     this.#disposeSurfaceResize = null;
     this.#disposeObservation?.();
     this.#disposeObservation = null;
-    this.#events.clear();
+    this.#events?.clear();
+    this.#events = null;
     this.#accessibleGrid?.destroy();
     this.#accessibleGrid = null;
     this.#root?.remove();
@@ -237,6 +235,9 @@ export class WebFormulaBar extends SearFormulaBar {
     this.#expanded = false;
     this.#barOwnsFocus = false;
   }
+
+  /** Release the final mount when the editor's container is disposed. */
+  public destroy(): void { this.unmount(); }
 
   #scheduleActiveCellVisibility(): void {
     if (!this.#expanded || this.#ensureVisibleFrame !== null || !this.#commands.has(EnsureSelectionVisibleCommand))
@@ -269,8 +270,13 @@ export class WebFormulaBar extends SearFormulaBar {
     if (this.#composing) return;
     if (this.#textInput.value !== state.text) this.#textInput.value = state.text;
     if (state.editing && document.activeElement === this.#textInput && !this.#writing) {
-      this.#textInput.setSelectionRange(state.selectionStart, state.selectionEnd);
+      this.#restoreSelection(this.#textInput, state);
     }
+  }
+
+  #restoreSelection(input: HTMLTextAreaElement, state: SheetFormulaBarState): void {
+    const { selectionStart: anchor, selectionEnd: head } = state;
+    input.setSelectionRange(Math.min(anchor, head), Math.max(anchor, head), anchor > head ? 'backward' : 'forward');
   }
 
   #startEdit(): void {
@@ -288,20 +294,23 @@ export class WebFormulaBar extends SearFormulaBar {
   #writeDraft(): void {
     const input = this.#textInput;
     if (!input || this.#composing || this.#writing || !this.#state?.cell) return;
+    const backward = input.selectionDirection === 'backward';
+    const selectionStart = backward ? input.selectionEnd : input.selectionStart;
+    const selectionEnd = backward ? input.selectionStart : input.selectionEnd;
     // A multiline insertion can emit several input events with the same final textarea state.
     if (
       this.#state.editing &&
       input.value === this.#state.text &&
-      input.selectionStart === this.#state.selectionStart &&
-      input.selectionEnd === this.#state.selectionEnd
+      selectionStart === this.#state.selectionStart &&
+      selectionEnd === this.#state.selectionEnd
     )
       return;
     this.#writing = true;
     try {
       this.#commands.run(SetFormulaBarDraftCommand, {
         text: input.value,
-        selectionStart: input.selectionStart,
-        selectionEnd: input.selectionEnd,
+        selectionStart,
+        selectionEnd,
       });
     } finally {
       this.#writing = false;
@@ -319,6 +328,19 @@ export class WebFormulaBar extends SearFormulaBar {
       this.#focusAfterKey();
     } else if (this.#composing || event.isComposing) {
       return;
+    } else if (
+      (event.ctrlKey || event.metaKey) && !event.altKey && ['z', 'y'].includes(event.key.toLowerCase()) &&
+      this.#observations.getSnapshot(SheetFormulaBarObservation).editing &&
+      this.#commands.has(HandleDocumentInputCommand)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.#commands.run(HandleDocumentInputCommand, {
+        kind: 'keyDown',
+        key: 'z',
+        metaKey: true,
+        shiftKey: event.shiftKey || event.key.toLowerCase() === 'y',
+      });
     } else if (event.key === 'Enter') {
       event.preventDefault();
       this.#commands.run(
@@ -382,7 +404,7 @@ export class WebFormulaBar extends SearFormulaBar {
       return;
     }
     this.#barOwnsFocus = false;
-    focusWebSheetSurface(this.#core.renderEngine.renderContext.getRoot());
+    this.#surfaces.focusSheetSurface(this.#core.renderEngine.renderContext.getRoot());
   }
 
   #finish(commit: boolean): void {
@@ -393,15 +415,16 @@ export class WebFormulaBar extends SearFormulaBar {
       return;
     }
     this.#barOwnsFocus = false;
-    focusWebSheetSurface(this.#core.renderEngine.renderContext.getRoot());
+    this.#surfaces.focusSheetSurface(this.#core.renderEngine.renderContext.getRoot());
   }
 
   #insertFormulaPrefix(): void {
     const input = this.#textInput;
     if (!input || !this.#state?.cell) return;
+    const numericValue = this.#state.numericValue;
     input.focus({ preventScroll: true });
     if (!input.value.startsWith('=')) {
-      input.value = `=${input.value}`;
+      input.value = `=${numericValue ?? input.value}`;
       input.setSelectionRange(input.value.length, input.value.length);
       this.#writeDraft();
     }

@@ -1,9 +1,39 @@
-import { registerReplicaToolbarPopovers } from '../src/web/ReplicaToolbarPopovers';
+import { WebToolbarInsertMenu } from '../src/web/ReplicaInsertMenu';
+import { registerReplicaToolbarPopovers, WebToolbarPopovers } from '../src/web/ReplicaToolbarPopovers';
 import { createWebToolbarBindings } from './createWebToolbarPresentation';
-import { createReplicaToolbarPopovers } from '../src/web/ReplicaToolbarPopovers';
+import { createReplicaToolbarPopovers, WebToolbarLayout } from '../src/web/WebToolbarLayoutFactory';
 
 describe('ReplicaToolbarPopovers keyboard navigation', () => {
   afterEach(() => document.body.replaceChildren());
+
+  it('uses the layout prototype factories and keeps the popover owner for group and More actions', () => {
+    const toggle = jest.fn();
+    class Insert extends WebToolbarInsertMenu {
+      public override toggle(anchor: HTMLElement) { toggle(anchor); }
+    }
+    const calls: string[] = [];
+    class Choices extends WebToolbarPopovers {
+      readonly #calls = calls;
+      public override open(key: string) { this.#calls.push(key); return true; }
+      public override close() { this.#calls.push('close'); }
+    }
+    const panel = registerReplicaToolbarPopovers(createWebToolbarBindings());
+    const insert = new Insert(jest.fn());
+    const close = jest.spyOn(insert, 'close');
+    class Layout extends WebToolbarLayout {
+      public override createInsertMenu() { return insert; }
+      public override createPopovers() { return new Choices(panel); }
+    }
+    const root = new Layout().create(panel, jest.fn());
+    const click = (id: string) => root.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click();
+    click('toolbar-insert');
+    expect(toggle).toHaveBeenCalledTimes(1);
+    click('font-family-select');
+    click('toolbar-more');
+    root.dispatchEvent(new Event('sear-toolbar-destroy'));
+    expect(calls).toEqual(['close', 'fontFamily', 'more', 'close']);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
 
   it('keeps submenu navigation and palette Escape local to the owning toolbar', () => {
     const open = () => {

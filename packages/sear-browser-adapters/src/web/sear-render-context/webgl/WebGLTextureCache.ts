@@ -1,18 +1,17 @@
+import { TextureCacheAdapter } from '../../../sear-render-context/TextureCacheAdapter';
 import { SearError } from '@searsuite/sear-foundation-error';
 
-export interface WebGLTextureEntry {
-  readonly height: number;
-  readonly texture: WebGLTexture;
-  readonly width: number;
-}
+import type { TextureEntry } from '../../../sear-render-context/TextureCacheAdapter';
+export type WebGLTextureEntry = TextureEntry<WebGLTexture>;
 
 /** Lazily uploads host image sources and reuses their WebGL textures. */
-export class WebGLTextureCache {
+export class WebGLTextureCache extends TextureCacheAdapter<WebGLTexture> {
   readonly #gl: WebGLRenderingContext;
 
   readonly #entries = new WeakMap<object, WebGLTextureEntry>();
 
   public constructor(gl: WebGLRenderingContext) {
+    super();
     this.#gl = gl;
   }
 

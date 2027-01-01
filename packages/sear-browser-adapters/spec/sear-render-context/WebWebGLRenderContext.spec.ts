@@ -1,4 +1,5 @@
-import { WebPlatform } from '@searsuite/sear-browser-adapters';
+import { WebGLResourceFactory } from '../../src/web/sear-render-context/webgl/WebGLResourceFactory';
+import { createWebRenderContext, WebPlatform } from '@searsuite/sear-browser-adapters';
 
 import { WebCanvasRenderContext } from '../../src/web/sear-render-context/WebCanvasRenderContext';
 import { WebWebGLRenderContext } from '../../src/web/sear-render-context/WebWebGLRenderContext';
@@ -97,12 +98,83 @@ function createContext(): {
     clientHeight: { configurable: true, value: 50 },
     clientWidth: { configurable: true, value: 100 },
   });
-  return { canvas, canvas2d, gl, render: new WebWebGLRenderContext(canvas, new WebPlatform()) };
+  return { canvas, canvas2d, gl, render: new WebWebGLRenderContext(canvas, new WebPlatform(), new WebGLResourceFactory()) };
 }
 
 afterEach(() => jest.restoreAllMocks());
 
 describe('WebWebGLRenderContext', () => {
+  it('uses the supplied resource factory for each cloned target without sharing the texture cache', () => {
+    const { canvas } = createContext();
+    const factory = new WebGLResourceFactory();
+    const textures = jest.spyOn(factory, 'textures');
+    const renderer = jest.spyOn(factory, 'renderer');
+    const context = new WebWebGLRenderContext(canvas, new WebPlatform(), factory);
+    context.cloneNode();
+    expect(textures).toHaveBeenCalledTimes(2);
+    expect(renderer).toHaveBeenCalledTimes(2);
+    expect(textures.mock.results[0].value).not.toBe(textures.mock.results[1].value);
+  });
+
+  it('keeps the injected hit provider across clones', () => {
+    const { canvas, render } = createContext();
+    const platform = new WebPlatform();
+    const factory = new WebGLResourceFactory();
+    const hit = jest.spyOn(factory, 'hitContext').mockReturnValue(render);
+    const context = new WebWebGLRenderContext(canvas, platform, factory);
+    expect(context.createHitNode()).toBe(render);
+    expect(context.cloneNode().createHitNode()).toBe(render);
+    expect(hit).toHaveBeenCalledTimes(2);
+    expect(hit).toHaveBeenCalledWith(document, canvas.width, canvas.height, platform);
+  });
+
+  it('rejects omitted or incomplete resources before acquiring a device, including untyped callers', () => {
+    const canvas = document.createElement('canvas');
+    const getContext = jest.fn();
+    Object.defineProperty(canvas, 'getContext', { value: getContext });
+    const platform = new WebPlatform();
+    const { renderer, textures, atlas } = new WebGLResourceFactory();
+    for (const provider of [undefined, null, { renderer, textures, atlas }, { hitContext: 3 }]) {
+      expect(() => Reflect.construct(WebWebGLRenderContext, [canvas, platform, provider])).toThrow('hitContext');
+    }
+    expect(getContext).not.toHaveBeenCalled();
+  });
+
+  it.each([null, undefined])('rejects a hit provider returning %s without substituting a readback target', value => {
+    const { canvas } = createContext();
+    const factory = new WebGLResourceFactory();
+    const fallback = jest.spyOn(WebGLResourceFactory.prototype, 'hitContext');
+    const provider = jest.fn(() => value);
+    Object.defineProperty(factory, 'hitContext', { value: provider });
+    const context = new WebWebGLRenderContext(canvas, new WebPlatform(), factory);
+    for (const target of [context, context.cloneNode()]) {
+      expect(() => target.createHitNode()).toThrow('hitContext');
+    }
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it('preserves provider errors and lets the same context retry', () => {
+    const { canvas, render } = createContext();
+    const factory = new WebGLResourceFactory();
+    const failure = new Error('Hit layer unavailable');
+    jest.spyOn(factory, 'hitContext').mockImplementationOnce(() => { throw failure; }).mockReturnValue(render);
+    const context = new WebWebGLRenderContext(canvas, new WebPlatform(), factory);
+    expect(() => context.createHitNode()).toThrow(failure);
+    expect(context.createHitNode()).toBe(render);
+  });
+
+  it('selects the standard readback provider at the browser host boundary', () => {
+    const { canvas } = createContext();
+    const platform = new WebPlatform();
+    const hit = jest.spyOn(WebGLResourceFactory.prototype, 'hitContext');
+    const render = createWebRenderContext(canvas, 'webgl', platform);
+    expect(render.createHitNode()).toBeInstanceOf(WebCanvasRenderContext);
+    expect(render.cloneNode().createHitNode()).toBeInstanceOf(WebCanvasRenderContext);
+    expect(hit).toHaveBeenCalledTimes(2);
+    expect(hit).toHaveBeenCalledWith(document, canvas.width, canvas.height, platform);
+  });
+
   it('draws geometry and glyphs through native WebGL buffers', () => {
     const { canvas, canvas2d, gl, render } = createContext();
     const canvasRect = jest.spyOn(canvas2d, 'rect');
@@ -255,7 +327,7 @@ describe('WebWebGLRenderContext', () => {
         if (type === 'webgl') return null;
         return canvas2d;
       });
-    expect(() => new WebWebGLRenderContext(document.createElement('canvas'))).toThrow(
+    expect(() => createWebRenderContext(document.createElement('canvas'), 'webgl', new WebPlatform())).toThrow(
       'WebGLRenderingContext not found',
     );
   });

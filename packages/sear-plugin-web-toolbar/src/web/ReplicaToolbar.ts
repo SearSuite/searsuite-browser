@@ -1,6 +1,8 @@
+import { SheetToolbarControlId } from '../SheetToolbarControlId';
+export { SheetToolbarControlId } from '../SheetToolbarControlId';
+import type { ToolbarLayoutAdapter, ToolbarSelectionHandler } from '../ToolbarLayoutAdapter';
 import { type WebToolbarPanel } from './WebToolbarBindings';
-import { createReplicaInsertMenu, INSERT_MENU_ICONS } from './ReplicaInsertMenu';
-import { createReplicaToolbarPopovers } from './ReplicaToolbarPopovers';
+import { INSERT_MENU_ICONS } from './ReplicaInsertMenu';
 import { DESIGNED_TOOLBAR_ICONS } from './DesignedToolbarIcons';
 
 type ReplicaToolbarControl =
@@ -38,7 +40,7 @@ type ReplicaToolbarControl =
       readonly width: number;
     };
 
-type ReplicaToolbarGroup =
+export type ReplicaToolbarGroup =
   | {
       readonly kind: 'single';
       readonly controls: readonly ReplicaToolbarControl[];
@@ -48,13 +50,8 @@ type ReplicaToolbarGroup =
       readonly rows: readonly (readonly ReplicaToolbarControl[])[];
     };
 
-type ReplicaToolbarSelectionHandler = (controlId: string | undefined, label: string, value?: string | null) => void;
+type ReplicaToolbarSelectionHandler = ToolbarSelectionHandler;
 
-/** Stable identifiers for command-backed Sheet toolbar controls. */
-export const SheetToolbarControlId = {
-  CellFill: 'fill-color',
-  FindReplace: 'toolbar-find-replace',
-} as const;
 
 const ICON_CONTROL_NAMES: Readonly<Record<string, string>> = {
   'toolbar-undo': 'Undo',
@@ -175,7 +172,7 @@ const ICONS = {
   comment: DESIGNED_TOOLBAR_ICONS.comment,
 } as const;
 
-const groups: readonly ReplicaToolbarGroup[] = [
+export const groups: readonly ReplicaToolbarGroup[] = [
   {
     kind: 'single',
     controls: [
@@ -384,39 +381,8 @@ const groups: readonly ReplicaToolbarGroup[] = [
   },
 ];
 
-/** Builds the static DingTalk-style double-line toolbar replica without wiring commands. */
-export function createReplicaToolbar(
-  overlay: WebToolbarPanel,
-  onUnavailableAction: () => void,
-  onSelect?: ReplicaToolbarSelectionHandler,
-  isDataValidationKindAvailable?: (label: string) => boolean,
-  restoreFocus?: (anchor: HTMLElement) => void,
-): HTMLElement {
-  return createReplicaToolbarFromGroups(
-    overlay,
-    groups,
-    onUnavailableAction,
-    onSelect,
-    isDataValidationKindAvailable,
-    restoreFocus,
-  );
-}
-
-/**
- * Builds a static toolbar replica from caller-supplied groups for focused renderer tests.
- *
- * This helper exercises replica-only DOM branches without changing the production toolbar
- * configuration. Production hosts should mount `WebToolbar`, which uses command-backed groups.
- */
-export function createReplicaToolbarForTesting(
-  overlay: WebToolbarPanel,
-  testGroups: readonly ReplicaToolbarGroup[],
-  onUnavailableAction: () => void,
-): HTMLElement {
-  return createReplicaToolbarFromGroups(overlay, testGroups, onUnavailableAction);
-}
-
-function createReplicaToolbarFromGroups(
+export function createReplicaToolbarFromGroups(
+  layout: ToolbarLayoutAdapter<HTMLElement, KeyboardEvent>,
   overlay: WebToolbarPanel,
   toolbarGroups: readonly ReplicaToolbarGroup[],
   onUnavailableAction: () => void,
@@ -424,8 +390,9 @@ function createReplicaToolbarFromGroups(
   isDataValidationKindAvailable?: (label: string) => boolean,
   restoreFocus?: (anchor: HTMLElement) => void,
 ): HTMLElement {
-  const insertMenu = createReplicaInsertMenu(onUnavailableAction);
-  const toolbarPopovers = createReplicaToolbarPopovers(overlay, isDataValidationKindAvailable, restoreFocus);
+  const insertMenu = layout.createInsertMenu(onUnavailableAction);
+  const toolbarPopovers = layout.createPopovers(overlay, isDataValidationKindAvailable, restoreFocus);
+  const openToolbarPopover = toolbarPopovers.open.bind(toolbarPopovers);
   const closeAllPopovers = (): void => {
     insertMenu.close();
     toolbarPopovers.close();
@@ -459,12 +426,12 @@ function createReplicaToolbarFromGroups(
           toolbarPopovers.close();
           insertMenu.toggle(anchor);
         },
-        toolbarPopovers.open,
+        openToolbarPopover,
       ),
     );
   }
 
-  line.appendChild(renderMoreButton(onUnavailableAction, onSelect, closeAllPopovers, toolbarPopovers.open));
+  line.appendChild(renderMoreButton(onUnavailableAction, onSelect, closeAllPopovers, openToolbarPopover));
 
   const grow = document.createElement('div');
   grow.className = 'style__Grow-wd3__sc-qvsygq-0 laiCgq';

@@ -1,25 +1,15 @@
+import { GlyphAtlasAdapter } from '../../../sear-render-context/GlyphAtlasAdapter';
 import { SearError } from '@searsuite/sear-foundation-error';
 import { type WebGLColor } from './WebGLColor';
 
-export interface WebGLGlyph {
-  readonly advance: number;
-  readonly ascent: number;
-  readonly descent: number;
-  readonly height: number;
-  readonly left: number;
-  readonly top: number;
-  readonly u0: number;
-  readonly u1: number;
-  readonly v0: number;
-  readonly v1: number;
-  readonly width: number;
-}
+import type { AtlasGlyph } from '../../../sear-render-context/GlyphAtlasAdapter';
+export type WebGLGlyph = AtlasGlyph;
 
 const atlasSize = 2048;
 const glyphPadding = 2;
 
 /** Per-font text-run atlas; Canvas2D shapes each run before WebGL paints it. */
-export class WebGLGlyphAtlas {
+export class WebGLGlyphAtlas extends GlyphAtlasAdapter<WebGLTexture> {
   readonly #gl: WebGLRenderingContext;
   readonly #font: string;
 
@@ -38,6 +28,7 @@ export class WebGLGlyphAtlas {
     ownerDocument: Document,
     color?: WebGLColor,
   ) {
+    super();
     this.#gl = gl;
     this.#font = font;
     this.#canvas = ownerDocument.createElement('canvas');

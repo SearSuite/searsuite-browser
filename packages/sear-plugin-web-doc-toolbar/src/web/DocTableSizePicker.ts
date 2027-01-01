@@ -1,3 +1,4 @@
+import { DocTableSizePickerAdapter } from '../DocTableSizePickerAdapter';
 import type { WebToolbarPanel } from '@searsuite/sear-plugin-web-toolbar';
 import { placeOverlay } from '@searsuite/sear-render';
 import type { InsertDocTableInput } from "@searsuite/sear-assembly-doc";
@@ -6,7 +7,7 @@ const rows = 8;
 const columns = 10;
 
 /** Mounts a size picker that previews a rectangle and submits only the chosen dimensions. */
-export function mountDocTableSizePicker(
+function bindPicker(
   trigger: HTMLButtonElement,
   overlay: WebToolbarPanel,
   insert: (size: InsertDocTableInput) => void
@@ -116,4 +117,16 @@ export function mountDocTableSizePicker(
       panel.remove();
     },
   };
+}
+
+export class WebDocTableSizePicker extends DocTableSizePickerAdapter {
+  readonly #picker: DocTableSizePickerAdapter;
+
+  public constructor(...args: Parameters<typeof bindPicker>) {
+    super();
+    this.#picker = bindPicker(...args);
+  }
+
+  public close(): void { this.#picker.close(); }
+  public destroy(): void { this.#picker.destroy(); }
 }

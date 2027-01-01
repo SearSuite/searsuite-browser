@@ -1,10 +1,10 @@
-export type SheetDeleteCellsMode = 'left' | 'up' | 'row' | 'column';
+import { SheetDeleteCellsDialogAdapter, type SheetDeleteCellsMode } from '../SheetDeleteCellsDialogAdapter';
 
 /** Browser dialog for choosing how a selected sheet range is removed. */
-export class WebSheetDeleteCellsDialog {
+export class WebSheetDeleteCellsDialog extends SheetDeleteCellsDialogAdapter {
   #dialog: HTMLDialogElement | null = null;
 
-  public open(onApply: (mode: SheetDeleteCellsMode) => void): void {
+  public override open(onApply: (mode: SheetDeleteCellsMode) => void): void {
     this.destroy();
     const dialog = document.createElement('dialog');
     dialog.className = 'sear-delete-cells-dialog';
@@ -35,7 +35,7 @@ export class WebSheetDeleteCellsDialog {
     dialog.querySelector<HTMLInputElement>('input[name="delete-mode"]')?.focus();
   }
 
-  public destroy(): void {
+  public override destroy(): void {
     this.#dialog?.remove();
     this.#dialog = null;
   }

@@ -1,9 +1,10 @@
+import { MenuOverlayAdapter } from '../MenuOverlayAdapter';
 import { type PresentationCommandBus } from '@searsuite/sear-assembly-commands';
 import { type Platform } from '@searsuite/sear-foundation-platform';
 import { CancelOverlayCommand, CloseOverlayCommand, OpenOverlayCommand, type OverlayPlugin, placeOverlay } from '@searsuite/sear-render';
 
 /** Native panel mounting and hit containment. The editor owns priority, cancellation and focus arbitration. */
-export class WebMenuOverlay {
+export class WebMenuOverlay extends MenuOverlayAdapter<HTMLElement> {
   readonly #key: string;
   readonly #platform: Platform;
   readonly #commands: PresentationCommandBus;
@@ -16,6 +17,7 @@ export class WebMenuOverlay {
   #outside: (() => void) | undefined;
 
   public constructor(key: string, platform: Platform, commands: PresentationCommandBus, overlays: OverlayPlugin) {
+    super();
     this.#key = key;
     this.#platform = platform;
     this.#commands = commands;

@@ -6,10 +6,8 @@ import { createWorkbookEditor } from '@searsuite/sear-assembly-workbook';
 import { WorkbookActiveSheetEditorObservation } from '@searsuite/sear-assembly-workbook-kernel';
 import { WorkbookFormulaPlugin } from "@searsuite/sear-assembly-workbook-kernel";
 import { createWorkbookDocumentState } from "@searsuite/sear-domain-workbook";
-import { WebPlatform } from "@searsuite/sear-browser-adapters";
 import { createSheetEmbeddedSearCoreEditor } from "@searsuite/sear-assembly-sheet-doc";
-import { WebBottomBar } from "@searsuite/sear-plugin-web-sheet-tabbar";
-import { createBrowserAdapters } from "./browser-host";
+import { createBrowserAdapters, createWorkbookControls } from "./browser-host";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#canvas")!;
 const toolbarElement = document.querySelector<HTMLElement>("#toolbar")!;
@@ -25,9 +23,9 @@ const second = createEmptySheetDocumentState(1000, 26);
 second.sheetData.addItem(0, 0, { type: "string", value: "Second Sheet" });
 second.sheetData.addItem(1, 0, { type: "formula", formula: "=Sheet1!A2*3" });
 
-const bottomBar = new WebBottomBar(new WebPlatform());
+const adapters = createBrowserAdapters(canvas);
+const bottomBar = createWorkbookControls(adapters.platformInstance);
 const workbook = createWorkbookEditor({
-  presentationPlugins: [bottomBar.createShortcutPlugin()],
   plugins: [WorkbookFormulaPlugin],
   documentState: createWorkbookDocumentState({
     id: "my-workbook",
@@ -38,7 +36,7 @@ const workbook = createWorkbookEditor({
     sheetStates: { "sheet-1": first, "sheet-2": second },
   }),
   viewport: { width: canvas.clientWidth, height: canvas.clientHeight },
-  adapters: createBrowserAdapters(canvas),
+  adapters,
   sheetEditorFactory: ({ configuration }) =>
     createSheetEditor({
       ...configuration,

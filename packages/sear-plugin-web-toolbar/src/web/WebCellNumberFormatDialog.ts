@@ -1,3 +1,4 @@
+import { CellFormatDialogAdapter, type CellFormatDialogOptions } from '../CellFormatDialogAdapter';
 import {
   CellFormats,
   formatCellNumber,
@@ -5,11 +6,10 @@ import {
   type CellFormat,
 } from '@searsuite/sear-domain-cell-types';
 import { SheetHorizontalAlignment, SheetVerticalAlignment } from '@searsuite/sear-plugin-alignment';
-import { SheetBorderLineStyle, SheetBorderPreset, type SheetBorderStroke } from '@searsuite/sear-plugin-cell-border';
+import { SheetBorderLineStyle, SheetBorderPreset } from '@searsuite/sear-plugin-cell-border';
 import {
   MaxSheetTextIndent,
   type SheetCellProtection,
-  type SheetCellProtectionSelection,
 } from '@searsuite/sear-plugin-cell-format';
 import { classifyExcelCode } from '../classifyExcelCode';
 import { validateExcelCode } from '../validateExcelCode';
@@ -177,35 +177,11 @@ const CELL_NUMBER_FORMAT_CATEGORIES: readonly CellNumberFormatCategory[] = [
   },
 ];
 
-export interface CellFormatDialogSections {
-  readonly currentAlignment?: string | null | undefined;
-  readonly currentVerticalAlignment?: string | null | undefined;
-  readonly currentFill?: string | null | undefined;
-  readonly currentTextStyle?: Readonly<Record<string, unknown>> | undefined;
-  readonly currentWrap?: boolean | undefined;
-  readonly currentIndent?: number | undefined;
-  readonly currentProtection?: SheetCellProtectionSelection | undefined;
-  readonly textStyleEnabled: boolean;
-  readonly onApplyAlignment: (value: SheetHorizontalAlignment) => void;
-  readonly onApplyVerticalAlignment: (value: SheetVerticalAlignment) => void;
-  readonly onApplyWrap?: ((value: boolean) => void) | undefined;
-  readonly onApplyIndent?: ((value: number) => void) | undefined;
-  readonly onApplyProtection?: ((value: Partial<SheetCellProtection>) => void) | undefined;
-  readonly onApplyTextStyle: (attrs: Readonly<Record<string, unknown>>) => void;
-  readonly onApplyBorder: (preset: SheetBorderPreset, stroke: SheetBorderStroke) => void;
-  readonly onApplyFill: (value: string | null) => void;
-}
-
 /** Web number-format settings dialog with category-specific preset menus and custom Excel code input. */
-export class WebCellNumberFormatDialog {
+export class WebCellNumberFormatDialog extends CellFormatDialogAdapter {
   #dialog: HTMLDialogElement | null = null;
 
-  public open(options: {
-    readonly currentFormat: CellFormat | null;
-    readonly sampleValue?: unknown;
-    readonly onApply: (format: CellFormat | null) => void;
-    readonly sections?: CellFormatDialogSections | undefined;
-  }): void {
+  public open(options: CellFormatDialogOptions): void {
     this.destroy();
     const dialog = document.createElement('dialog');
     dialog.className = 'sear-number-format-dialog';
@@ -252,15 +228,20 @@ export class WebCellNumberFormatDialog {
     let formatChanged = false;
     let numberValid = true;
     let indentValid = true;
+    let sizeValid = true;
+    const updateValidity = () => { confirm.disabled = !numberValid || !indentValid || !sizeValid; };
     let indentDraft: string | undefined;
     let wrap: boolean | undefined;
     let protection: Partial<SheetCellProtection> = {};
     let horizontal: SheetHorizontalAlignment | undefined;
     let vertical: SheetVerticalAlignment | undefined;
     const textStyle: Record<string, unknown> = {};
-    let borderPreset: SheetBorderPreset | undefined;
-    let borderStyle: SheetBorderLineStyle = SheetBorderLineStyle.Thin;
-    let borderColor = '#000000';
+    const initialBorder = this.readBorder(options.sections?.currentBorder);
+    let borderPreset = initialBorder?.preset ?? SheetBorderPreset.None;
+    let borderStyle = initialBorder?.stroke.style ?? SheetBorderLineStyle.Thin;
+    let borderColor = initialBorder?.stroke.color ?? '#000000';
+    let borderChanged = false;
+    let sizeDraft: string | undefined;
     let fill: string | null | undefined;
     const categoryButtons = new Map<string, HTMLButtonElement>();
     const categoryDrafts = new Map<string, CellFormat | null>();
@@ -278,8 +259,8 @@ export class WebCellNumberFormatDialog {
       renderCategoryPanel(panel, category, selectedFormat, options.sampleValue, (format) => {
         selectedFormat = format;
         categoryDrafts.set(category.id, format);
-        formatChanged = !sameFormat(format, options.currentFormat);
-      }, (valid) => { numberValid = valid; confirm.disabled = !valid || !indentValid; });
+        formatChanged ||= !sameFormat(format, options.currentFormat);
+      }, (valid) => { numberValid = valid; updateValidity(); });
     };
 
     CELL_NUMBER_FORMAT_CATEGORIES.forEach((category) => {
@@ -300,7 +281,7 @@ export class WebCellNumberFormatDialog {
         tabButtons.forEach((button, label) => button.setAttribute('aria-selected', String(label === name)));
         body.hidden = name !== 'Number';
         extra.hidden = name === 'Number';
-        confirm.disabled = !numberValid || !indentValid;
+        updateValidity();
         extra.replaceChildren();
         if (name === 'Alignment') {
           const horizontalInput = formatSelect('Horizontal alignment', [
@@ -309,8 +290,8 @@ export class WebCellNumberFormatDialog {
           const verticalInput = formatSelect('Vertical alignment', [
             ['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom'],
           ], vertical ?? sections.currentVerticalAlignment ?? 'center');
-          horizontalInput.addEventListener('change', () => { horizontal = horizontalInput.value as SheetHorizontalAlignment; });
-          verticalInput.addEventListener('change', () => { vertical = verticalInput.value as SheetVerticalAlignment; });
+          bindFormatChoice(horizontalInput, () => { horizontal = horizontalInput.value as SheetHorizontalAlignment; });
+          bindFormatChoice(verticalInput, () => { vertical = verticalInput.value as SheetVerticalAlignment; });
           extra.append(horizontalInput.parentElement!, verticalInput.parentElement!);
           if (sections.onApplyIndent) {
             const indent = formatInput('Indent', 'number', indentDraft ?? String(sections.currentIndent ?? 0));
@@ -320,7 +301,7 @@ export class WebCellNumberFormatDialog {
             indent.addEventListener('input', () => {
               indentDraft = indent.value;
               indentValid = indent.validity.valid;
-              confirm.disabled = !numberValid || !indentValid;
+              updateValidity();
             });
             extra.append(indent.parentElement!);
           }
@@ -336,35 +317,50 @@ export class WebCellNumberFormatDialog {
             extra.append(note);
             return;
           }
-          const family = formatInput('Font', 'text', String(textStyle['fontFamily'] ?? sections.currentTextStyle?.['fontFamily'] ?? ''));
+          const family = formatInput('Font', 'text', String('fontFamily' in textStyle ? textStyle['fontFamily'] ?? '' : sections.currentTextStyle?.['fontFamily'] ?? ''));
           family.addEventListener('input', () => { textStyle['fontFamily'] = family.value || null; });
-          const size = formatInput('Font size', 'number', String(textStyle['fontSize'] ?? sections.currentTextStyle?.['fontSize'] ?? '12'));
+          const size = formatInput('Font size', 'number', String(sizeDraft ?? sections.currentTextStyle?.['fontSize'] ?? '12'));
           size.min = '1';
           size.max = '200';
-          size.addEventListener('input', () => { if (Number(size.value) > 0) textStyle['fontSize'] = Number(size.value); });
+          const feedback = document.createElement('span');
+          feedback.className = 'sear-number-format-dialog__error';
+          feedback.setAttribute('role', 'alert');
+          const validateSize = () => {
+            sizeValid = size.validity.valid;
+            size.setAttribute('aria-invalid', String(!sizeValid));
+            feedback.textContent = sizeValid ? '' : 'Enter a whole font size from 1 to 200.';
+            updateValidity();
+          };
+          validateSize();
+          size.addEventListener('input', () => {
+            sizeDraft = size.value;
+            validateSize();
+            if (size.value && sizeValid) textStyle['fontSize'] = size.valueAsNumber;
+            else delete textStyle['fontSize'];
+          });
           const bold = formatCheckbox('Bold', (textStyle['bold'] ?? sections.currentTextStyle?.['bold']) === true);
           bold.addEventListener('change', () => { textStyle['bold'] = bold.checked; });
           const italic = formatCheckbox('Italic', (textStyle['italic'] ?? sections.currentTextStyle?.['italic']) === true);
           italic.addEventListener('change', () => { textStyle['italic'] = italic.checked; });
           const color = formatInput('Font color', 'color', String(textStyle['color'] ?? sections.currentTextStyle?.['color'] ?? '#000000'));
           color.addEventListener('input', () => { textStyle['color'] = color.value; });
-          extra.append(family.parentElement!, size.parentElement!, bold.parentElement!, italic.parentElement!, color.parentElement!);
+          extra.append(family.parentElement!, size.parentElement!, bold.parentElement!, italic.parentElement!, color.parentElement!, feedback);
         } else if (name === 'Border') {
           const preset = formatSelect('Border style', [
             [SheetBorderPreset.None, 'No borders'], [SheetBorderPreset.Outside, 'Outside borders'],
             [SheetBorderPreset.All, 'All borders'], [SheetBorderPreset.Inside, 'Inside borders'],
             [SheetBorderPreset.Top, 'Top border'], [SheetBorderPreset.Bottom, 'Bottom border'],
             [SheetBorderPreset.Left, 'Left border'], [SheetBorderPreset.Right, 'Right border'],
-          ], borderPreset ?? SheetBorderPreset.None);
-          preset.addEventListener('change', () => { borderPreset = preset.value as SheetBorderPreset; });
+          ], borderPreset);
+          bindFormatChoice(preset, () => { borderChanged = true; borderPreset = preset.value as SheetBorderPreset; });
           const style = formatSelect('Line style', [
             [SheetBorderLineStyle.Thin, 'Thin solid'], [SheetBorderLineStyle.Medium, 'Medium solid'],
             [SheetBorderLineStyle.Thick, 'Thick solid'], [SheetBorderLineStyle.Dashed, 'Dashed'],
             [SheetBorderLineStyle.Dotted, 'Dotted'], [SheetBorderLineStyle.Double, 'Double'],
           ], borderStyle);
-          style.addEventListener('change', () => { borderStyle = style.value as SheetBorderLineStyle; });
+          bindFormatChoice(style, () => { borderChanged = true; borderStyle = style.value as SheetBorderLineStyle; });
           const color = formatInput('Border color', 'color', borderColor);
-          color.addEventListener('input', () => { borderColor = color.value; });
+          color.addEventListener('input', () => { borderChanged = true; borderColor = color.value; });
           extra.append(preset.parentElement!, style.parentElement!, color.parentElement!);
         } else if (name === 'Fill') {
           const color = formatInput('Fill color', 'color', fill ?? sections.currentFill ?? '#ffffff');
@@ -411,8 +407,7 @@ export class WebCellNumberFormatDialog {
       renderTab('Number');
     }
 
-    const finish = (apply: boolean): void => {
-      if (apply) {
+    const submit = (): void => {
         if (!sections || formatChanged) options.onApply(selectedFormat);
         if (horizontal) sections?.onApplyAlignment(horizontal);
         if (vertical) sections?.onApplyVerticalAlignment(vertical);
@@ -420,8 +415,13 @@ export class WebCellNumberFormatDialog {
         if (wrap !== undefined) sections?.onApplyWrap?.(wrap);
         if (protection.locked !== undefined || protection.hidden !== undefined) sections?.onApplyProtection?.(protection);
         if (Object.keys(textStyle).length) sections?.onApplyTextStyle(textStyle);
-        if (borderPreset) sections?.onApplyBorder(borderPreset, { color: borderColor, style: borderStyle });
+        if (borderChanged) sections?.onApplyBorder(borderPreset, { color: borderColor, style: borderStyle });
         if (fill !== undefined) sections?.onApplyFill(fill);
+    };
+    const finish = (apply: boolean): void => {
+      if (apply) {
+        if (options.groupChanges) options.groupChanges(submit);
+        else submit();
       }
       this.destroy();
     };
@@ -604,6 +604,17 @@ function formatInput(label: string, type: string, value: string): HTMLInputEleme
   input.setAttribute('aria-label', label);
   wrapper.append(input);
   return input;
+}
+
+function bindFormatChoice(select: HTMLSelectElement, commit: () => void): void {
+  select.addEventListener('change', commit);
+  select.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    select.selectedIndex = event.key === 'Home' ? 0 : select.options.length - 1;
+    commit();
+  });
 }
 
 function formatSelect(label: string, choices: readonly (readonly [string, string])[], value: string): HTMLSelectElement {

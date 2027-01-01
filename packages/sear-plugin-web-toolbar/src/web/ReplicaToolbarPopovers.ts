@@ -1,4 +1,20 @@
-import { type WebToolbarBindings, type WebToolbarPanel } from './WebToolbarBindings';
+import { ToolbarPopoverAdapter } from '../ToolbarPopoverAdapter';
+
+export class WebToolbarPopovers extends ToolbarPopoverAdapter<HTMLElement> {
+  readonly #menu: ReturnType<typeof buildWebToolbarPopovers>;
+
+  public constructor(...args: Parameters<typeof buildWebToolbarPopovers>) {
+    super();
+    this.#menu = buildWebToolbarPopovers(...args);
+  }
+
+  public close(): void { this.#menu.close(); }
+  public open(...args: Parameters<ToolbarPopoverAdapter<HTMLElement>['open']>): boolean {
+    return this.#menu.open(...args);
+  }
+}
+
+import { type WebToolbarPanel } from './WebToolbarBindings';
 
 type ReplicaPopoverMenuItem =
   | {
@@ -265,10 +281,7 @@ const popoverDefinitions: Readonly<Record<string, ReplicaPopoverDefinition>> = {
   },
 };
 
-/** A toolbar menu and its submenus share one Escape and focus boundary. */
-export function registerReplicaToolbarPopovers(bindings: WebToolbarBindings): WebToolbarPanel {
-  return bindings.panel('sheet.toolbarPopovers');
-}
+export { registerToolbarPopovers as registerReplicaToolbarPopovers } from '../ToolbarBindingsAdapter';
 
 /**
  * Builds the static toolbar popover controller for menu-like replica controls.
@@ -276,7 +289,7 @@ export function registerReplicaToolbarPopovers(bindings: WebToolbarBindings): We
  * The controller only owns DOM interaction for dropdown previews. Selection
  * callbacks are forwarded to the toolbar host, which owns command dispatch.
  */
-export function createReplicaToolbarPopovers(
+function buildWebToolbarPopovers(
   overlay: WebToolbarPanel,
   isDataValidationKindAvailable?: (label: string) => boolean,
   restoreFocus: (anchor: HTMLElement) => void = (anchor) => anchor.focus(),

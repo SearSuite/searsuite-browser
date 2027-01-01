@@ -1,3 +1,4 @@
+import { SheetFilterHeaderBindingAdapter } from '../SheetFilterHeaderBindingAdapter';
 import { SheetFilterHeaderTargetKey, type SheetPointerPosition } from '@searsuite/sear-render';
 import { type PointerPlugin } from '@searsuite/sear-render-cursor';
 
@@ -11,4 +12,10 @@ export function bindWebSheetFilterHeader(
     handle: ({ button }, hit) => button === 0 && !!hit &&
       openColumn((hit.value as { readonly column: number }).column),
   });
+}
+
+export class WebSheetFilterHeaderBinding extends SheetFilterHeaderBindingAdapter {
+  public bind(...args: Parameters<typeof bindWebSheetFilterHeader>): () => void {
+    return bindWebSheetFilterHeader(...args);
+  }
 }

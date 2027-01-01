@@ -1,16 +1,13 @@
+import { TriangleRendererAdapter } from '../../../sear-render-context/TriangleRendererAdapter';
 import { SearError } from '@searsuite/sear-foundation-error';
 import type { WebGLColor } from './WebGLColor';
 import { createWebGLProgram } from './WebGLProgram';
 
-export interface WebGLRasterClip {
-  readonly height: number;
-  readonly width: number;
-  readonly x: number;
-  readonly y: number;
-}
+import type { RasterClip } from '../../../sear-render-context/TriangleRendererAdapter';
+export type WebGLRasterClip = RasterClip;
 
 /** Low-level solid and textured triangle renderer shared by WebGL draw operations. */
-export class WebGLNativeRenderer {
+export class WebGLNativeRenderer extends TriangleRendererAdapter<WebGLTexture> {
   readonly #gl: WebGLRenderingContext;
 
   readonly #solidProgram: WebGLProgram;
@@ -19,6 +16,7 @@ export class WebGLNativeRenderer {
   readonly #textureBuffer: WebGLBuffer;
 
   public constructor(gl: WebGLRenderingContext) {
+    super();
     this.#gl = gl;
     this.#solidProgram = createWebGLProgram(gl, vertexShader(false), solidFragmentShader);
     this.#textureProgram = createWebGLProgram(gl, vertexShader(true), textureFragmentShader);

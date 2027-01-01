@@ -1,16 +1,10 @@
-export type SheetHyperlinkKind = 'web' | 'workbook' | 'email';
-
-export interface SheetHyperlinkDraft {
-  readonly kind: SheetHyperlinkKind;
-  readonly label: string;
-  readonly target: string;
-}
+import { SheetHyperlinkDialogAdapter, type SheetHyperlinkDraft, type SheetHyperlinkKind } from '../SheetHyperlinkDialogAdapter';
 
 /** Browser entry for creating a formula-backed hyperlink in the selected cell. */
-export class WebSheetHyperlinkDialog {
+export class WebSheetHyperlinkDialog extends SheetHyperlinkDialogAdapter {
   #dialog: HTMLDialogElement | null = null;
 
-  public open(label: string, onApply: (draft: SheetHyperlinkDraft) => string | null, onClose: () => void): void {
+  public override open(label: string, onApply: (draft: SheetHyperlinkDraft) => string | null, onClose: () => void, target?: string): void {
     this.destroy();
     const dialog = document.createElement('dialog');
     dialog.className = 'sear-hyperlink-dialog';
@@ -23,7 +17,7 @@ export class WebSheetHyperlinkDialog {
           <button type="button" role="tab" aria-selected="false" data-kind="workbook">Place in this document</button>
           <button type="button" role="tab" aria-selected="false" data-kind="email">Email</button>
         </div>
-        <label>Display text<input name="label" type="text" autocomplete="off"></label>
+        <label>Display text<textarea name="label" rows="1" autocomplete="off"></textarea></label>
         <section data-panel="web"><label>URL<input name="web" type="url" placeholder="https://example.com" autocomplete="off"></label></section>
         <section data-panel="workbook" hidden>
           <label>Sheet<input name="sheet" type="text" placeholder="Current sheet" autocomplete="off"></label>
@@ -38,35 +32,54 @@ export class WebSheetHyperlinkDialog {
       </form>`;
     document.body.appendChild(dialog);
     this.#dialog = dialog;
-    dialog.querySelector<HTMLInputElement>('input[name="label"]')!.value = label;
+    const title = dialog.querySelector<HTMLTextAreaElement>('textarea[name="label"]')!;
+    const field = (name: string) => dialog.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    const feedback = dialog.querySelector<HTMLElement>('.sear-hyperlink-dialog__error')!;
+    title.value = label;
     let kind: SheetHyperlinkKind = 'web';
-    dialog.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((button) => button.addEventListener('click', () => {
-      kind = button.dataset['kind'] as SheetHyperlinkKind;
-      dialog.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach((tab) =>
-        tab.setAttribute('aria-selected', String(tab === button)));
-      dialog.querySelectorAll<HTMLElement>('[data-panel]').forEach((panel) => { panel.hidden = panel.dataset['panel'] !== kind; });
+    if (target?.startsWith('#')) {
+      kind = 'workbook';
+      const separator = target.lastIndexOf('!');
+      field('sheet').value = separator > 0 ? target.slice(1, separator) : '';
+      field('cell').value = target.slice(Math.max(1, separator + 1));
+    } else if (target?.startsWith('mailto:')) {
+      kind = 'email';
+      const [address, query] = target.slice(7).split('?');
+      field('email').value = address;
+      field('subject').value = new URLSearchParams(query).get('subject') ?? '';
+    } else if (target) field('web').value = target;
+    const activate = (next: SheetHyperlinkKind) => {
+      kind = next;
+      feedback.hidden = true;
+      dialog.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach(tab =>
+        tab.setAttribute('aria-selected', String(tab.dataset['kind'] === kind)));
+      dialog.querySelectorAll<HTMLElement>('[data-panel]').forEach(panel => {
+        panel.hidden = panel.dataset['panel'] !== kind;
+        panel.querySelectorAll('input').forEach(input => { input.disabled = panel.hidden; });
+      });
       dialog.querySelector<HTMLInputElement>(`[data-panel="${kind}"] input`)?.focus();
-    }));
+    };
+    dialog.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach(button =>
+      button.addEventListener('click', () => activate(button.dataset['kind'] as SheetHyperlinkKind)));
     dialog.querySelector<HTMLButtonElement>('[data-action="cancel"]')!.addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => { this.destroy(); onClose(); });
     dialog.querySelector('form')!.addEventListener('submit', (event) => {
       event.preventDefault();
-      const value = (name: string) => dialog.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value.trim();
+      const value = (name: string) => field(name).value.trim();
       let target = '';
       if (kind === 'web') target = value('web');
       else if (kind === 'workbook') target = `#${value('sheet') ? `${value('sheet')}!` : ''}${value('cell').toUpperCase()}`;
       else target = `mailto:${value('email')}${value('subject') ? `?subject=${encodeURIComponent(value('subject'))}` : ''}`;
-      const error = onApply({ kind, label: value('label'), target });
-      const feedback = dialog.querySelector<HTMLElement>('.sear-hyperlink-dialog__error')!;
+      const error = onApply({ kind, label: title.value, target });
       feedback.hidden = !error;
       feedback.textContent = error;
       if (!error) dialog.close();
     });
     dialog.showModal();
-    dialog.querySelector<HTMLInputElement>('input[name="web"]')?.focus();
+    activate(kind);
   }
 
-  public destroy(): void {
+  public override destroy(): void {
     this.#dialog?.remove();
     this.#dialog = null;
   }

@@ -13,14 +13,9 @@ import {
   type RenderImageSource,
   type RenderPaint,
 } from "@searsuite/sear-render-context";
-import { WebCanvasRenderContext } from "./WebCanvasRenderContext";
 import { parseWebGLColor, type WebGLColor } from "./webgl/WebGLColor";
-import { WebGLGlyphAtlas } from "./webgl/WebGLGlyphAtlas";
-import {
-  WebGLNativeRenderer,
-  type WebGLRasterClip,
-} from "./webgl/WebGLNativeRenderer";
-import { WebGLTextureCache } from "./webgl/WebGLTextureCache";
+import type { WebGLResources } from './webgl/WebGLResourceFactory';
+import type { RasterClip as WebGLRasterClip } from '../../sear-render-context/TriangleRendererAdapter';
 
 type Point = readonly [number, number];
 interface WebGLPath {
@@ -45,7 +40,7 @@ interface WebGLRenderState {
  * atlases; it never receives scene or complete-frame drawing.
  *
  * @example
- * const context = new WebWebGLRenderContext(canvas, platform);
+ * const context = new WebWebGLRenderContext(canvas, platform, createWebGLResources());
  * context.initialize(window.devicePixelRatio);
  */
 @Injectable()
@@ -55,10 +50,11 @@ export class WebWebGLRenderContext extends RenderContext {
   public static readonly symbol: symbol = Symbol.for("WebWebGLRenderContext");
   readonly #target: HTMLCanvasElement;
   readonly #gl: WebGLRenderingContext;
-  readonly #renderer: WebGLNativeRenderer;
-  readonly #textures: WebGLTextureCache;
+  readonly #resources: WebGLResources;
+  readonly #renderer: ReturnType<WebGLResources['renderer']>;
+  readonly #textures: ReturnType<WebGLResources['textures']>;
   readonly #measureContext: CanvasRenderingContext2D;
-  readonly #glyphAtlases = new Map<string, WebGLGlyphAtlas>();
+  readonly #glyphAtlases = new Map<string, ReturnType<WebGLResources['atlas']>>();
   readonly #stateStack: WebGLRenderState[] = [];
   #state: WebGLRenderState = defaultState();
   #path: WebGLPath = emptyPath();
@@ -68,8 +64,11 @@ export class WebWebGLRenderContext extends RenderContext {
   #maxLineWidth = 1;
   #disposeResize: (() => void) | null = null;
 
-  public constructor(renderTarget: unknown, platform?: Platform) {
+  public constructor(renderTarget: unknown, platform: Platform | undefined, resources: WebGLResources) {
     super();
+    if (typeof resources?.hitContext !== "function")
+      throw new SearError("WebGL resources must supply hitContext. Select a complete resource factory at the host.");
+    this.#resources = resources;
     this.#platform = platform;
     this.#target = renderTarget as HTMLCanvasElement;
     const ownerDocument = this.#target.ownerDocument;
@@ -87,8 +86,8 @@ export class WebWebGLRenderContext extends RenderContext {
     });
     if (!gl) throw new SearError("WebGLRenderingContext not found");
     this.#gl = gl;
-    this.#renderer = new WebGLNativeRenderer(gl);
-    this.#textures = new WebGLTextureCache(gl);
+    this.#renderer = this.#resources.renderer(gl);
+    this.#textures = this.#resources.textures(gl);
     const measureContext = ownerDocument
       .createElement("canvas")
       .getContext("2d", { willReadFrequently: false });
@@ -338,7 +337,7 @@ export class WebWebGLRenderContext extends RenderContext {
     const atlasKey = `${scaledFont}\0${color?.join(",") ?? ""}`;
     let atlas = this.#glyphAtlases.get(atlasKey);
     if (!atlas) {
-      atlas = new WebGLGlyphAtlas(
+      atlas = this.#resources.atlas(
         this.#gl,
         scaledFont,
         this.#target.ownerDocument,
@@ -561,13 +560,13 @@ export class WebWebGLRenderContext extends RenderContext {
     const clone = this.#target.cloneNode() as HTMLCanvasElement;
     clone.width = this.#target.width;
     clone.height = this.#target.height;
-    return new WebWebGLRenderContext(clone, this.#platform);
+    return new WebWebGLRenderContext(clone, this.#platform, this.#resources);
   }
-  override createHitNode(): WebCanvasRenderContext {
-    const canvas = this.#target.ownerDocument.createElement("canvas");
-    canvas.width = this.#target.width;
-    canvas.height = this.#target.height;
-    return new WebCanvasRenderContext(canvas, true, this.#platform);
+  override createHitNode(): RenderContext {
+    const { ownerDocument, width, height } = this.#target;
+    const context = this.#resources.hitContext(ownerDocument, width, height, this.#platform);
+    if (!context) throw new SearError("WebGL resources.hitContext must return a render context.");
+    return context;
   }
   override addEventListener(
     type: string,

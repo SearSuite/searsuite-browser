@@ -1,3 +1,4 @@
+import { createRenderEventSubscriptions } from '../../sear-render-context/RenderEventSubscriptions';
 import { SearError } from '@searsuite/sear-foundation-error';
 import { PlatformEventName, type Platform } from '@searsuite/sear-foundation-platform';
 import {
@@ -31,6 +32,7 @@ enum HELPER {
 /** Experimental Web-backed render context used for element-based rendering experiments. */
 export class WebRenderContext extends RenderContext {
   readonly #platform: Platform | undefined;
+  readonly #events = createRenderEventSubscriptions();
 
   /** @inheritdoc */
   setViewScale(_scale: number): void {
@@ -337,46 +339,46 @@ export class WebRenderContext extends RenderContext {
   // #region EventListener
   /** @inheritdoc */
   addClickEventListener(callBack: (event: EventWithOffset) => void): void {
-    this.getRoot().addEventListener(PlatformEventName.Click, function dispatchDomClickEvent(event) {
-      callBack(event);
-    });
+    if (this.#platform) this.#events.add(this.#platform, this.getRoot(), PlatformEventName.Click, callBack);
+    else this.getRoot().addEventListener(PlatformEventName.Click, callBack);
   }
   /** @inheritdoc */
   removeClickEventListener(callBack: (event: EventWithOffset) => void): void {
-    this.getRoot().removeEventListener(PlatformEventName.Click, callBack);
+    if (this.#platform) this.#events.remove(PlatformEventName.Click, callBack);
+    else this.getRoot().removeEventListener(PlatformEventName.Click, callBack);
   }
 
   /** @inheritdoc */
   addMouseDownEventListener(callBack: (event: EventWithOffset) => void): void {
-    this.getRoot().addEventListener(PlatformEventName.MouseDown, function dispatchDomMouseDownEvent(event) {
-      callBack(event);
-    });
+    if (this.#platform) this.#events.add(this.#platform, this.getRoot(), PlatformEventName.MouseDown, callBack);
+    else this.getRoot().addEventListener(PlatformEventName.MouseDown, callBack);
   }
   /** @inheritdoc */
   removeMouseDownEventListener(callBack: (event: EventWithOffset) => void): void {
-    this.getRoot().removeEventListener(PlatformEventName.MouseDown, callBack);
+    if (this.#platform) this.#events.remove(PlatformEventName.MouseDown, callBack);
+    else this.getRoot().removeEventListener(PlatformEventName.MouseDown, callBack);
   }
 
   /** @inheritdoc */
   addMouseUpEventListener(callBack: (event: EventWithOffset) => void): void {
-    this.getRoot().addEventListener(PlatformEventName.MouseUp, function dispatchDomMouseUpEvent(event) {
-      callBack(event);
-    });
+    if (this.#platform) this.#events.add(this.#platform, this.getRoot(), PlatformEventName.MouseUp, callBack);
+    else this.getRoot().addEventListener(PlatformEventName.MouseUp, callBack);
   }
   /** @inheritdoc */
   removeMouseUpEventListener(callBack: (event: EventWithOffset) => void): void {
-    this.getRoot().removeEventListener(PlatformEventName.MouseUp, callBack);
+    if (this.#platform) this.#events.remove(PlatformEventName.MouseUp, callBack);
+    else this.getRoot().removeEventListener(PlatformEventName.MouseUp, callBack);
   }
 
   /** @inheritdoc */
   addMouseMoveEventListener(callBack: (event: EventWithOffset) => void): void {
-    this.getRoot().addEventListener(PlatformEventName.MouseMove, function dispatchDomMouseMoveEvent(event) {
-      callBack(event);
-    });
+    if (this.#platform) this.#events.add(this.#platform, this.getRoot(), PlatformEventName.MouseMove, callBack);
+    else this.getRoot().addEventListener(PlatformEventName.MouseMove, callBack);
   }
   /** @inheritdoc */
   removeMouseMoveEventListener(callBack: (event: EventWithOffset) => void): void {
-    this.getRoot().removeEventListener(PlatformEventName.MouseMove, callBack);
+    if (this.#platform) this.#events.remove(PlatformEventName.MouseMove, callBack);
+    else this.getRoot().removeEventListener(PlatformEventName.MouseMove, callBack);
   }
   // #endregion
 

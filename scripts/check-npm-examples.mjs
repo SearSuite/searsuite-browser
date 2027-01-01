@@ -23,11 +23,15 @@ try {
     !manifest.pnpm && !manifest.overrides && !manifest.workspaces,
     "Examples must use unmodified npm packages."
   );
+  const releasePins = {
+    "@searsuite/sear-domain-workbook": "0.0.6",
+    "@searsuite/sear-foundation-di": "0.0.3",
+  };
   for (const [name, version] of Object.entries(manifest.dependencies)) {
     assert.match(name, /^@searsuite\//);
     assert.equal(
       version,
-      name === "@searsuite/sear-domain-workbook" ? "0.0.6" : "0.0.9",
+      releasePins[name] ?? "0.0.9",
       `Expected the tested 0.0.9 release set for ${name}.`
     );
   }
@@ -40,6 +44,11 @@ try {
   const lock = JSON.parse(
     await readFile(join(temporaryRoot, "package-lock.json"), "utf8")
   );
+  const diPackages = Object.keys(lock.packages).filter((path) =>
+    path.endsWith("node_modules/@searsuite/sear-foundation-di")
+  );
+  assert.deepEqual(diPackages, ["node_modules/@searsuite/sear-foundation-di"],
+    "The example and the published editors must share one DI metadata registry.");
   let packageCount = 0;
   for (const [path, entry] of Object.entries(lock.packages)) {
     if (!path.includes("node_modules/@searsuite/")) continue;

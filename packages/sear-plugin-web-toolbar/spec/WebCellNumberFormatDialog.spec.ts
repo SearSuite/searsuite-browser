@@ -143,3 +143,36 @@ describe('WebCellNumberFormatDialog accessibility', () => {
     expect(document.querySelector('.sear-number-format-dialog__preview')?.textContent).toBe('1900-01-03 \u661f\u671f\u4e09');
   });
 });
+
+describe('format transaction', () => {
+  const dialog = new WebCellNumberFormatDialog();
+  const apply = jest.fn();
+  const click = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!.click();
+  beforeEach(() => {
+    apply.mockClear();
+    dialog.open({
+      currentFormat: null, onApply: apply, sections: {
+        textStyleEnabled: true, onApplyAlignment: jest.fn(), onApplyVerticalAlignment: jest.fn(),
+        onApplyTextStyle: jest.fn(), onApplyBorder: jest.fn(), onApplyFill: jest.fn(),
+      },
+    });
+  });
+  afterEach(() => dialog.destroy());
+  it('BUG-1410 prevents invalid size confirmation until the field is corrected', () => {
+    const buttons = Array.from(document.querySelectorAll('button'));
+    buttons.find(button => button.textContent === 'Font')!.click();
+    const ok = buttons.find(button => button.textContent === 'OK')!;
+    const size = document.querySelector<HTMLInputElement>('[aria-label="Font size"]')!;
+    for (const value of ['0', '201', '22.5', '16']) {
+      size.value = value;
+      size.dispatchEvent(new Event('input'));
+      expect(ok.disabled).toBe(value !== '16');
+    }
+  });
+  it('BUG-1412 an explicit General preset applies even if the active cell is already General', () => {
+    click('[data-category="general"]');
+    click('[data-format-code="General"]');
+    Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'OK')!.click();
+    expect(apply).toHaveBeenCalledWith(null);
+  });
+});

@@ -2,7 +2,7 @@ import { createDocEditor, DocBlockSortView, ReadDocBlockBoundsQuery, ReadDocBloc
 import { createWebEditorAdapters, WebCanvasRenderContext, WebPlatform } from '@searsuite/sear-browser-adapters';
 import { DocNodeRegistry, ParagraphNode, TextNode } from '@searsuite/sear-domain-doc';
 import { PointerPlugin } from '@searsuite/sear-render-cursor';
-import { WebDocBlockHandlePlugin, WebDocTableMenu } from '../src';
+import { DocActionPanelAdapter, WebDocBlockHandlePlugin, WebDocTableMenu, type WebDocActions } from '../src';
 
 it('routes Doc grip hover through local pointer input and shares a pending frame with the table menu', () => {
   jest.useFakeTimers();
@@ -80,4 +80,57 @@ it('routes Doc grip hover through local pointer input and shares a pending frame
     canvas.remove();
   }
   expect(document.querySelector('.sear-doc-block-menu, .sear-doc-table-menu')).toBeNull();
+});
+
+it('routes keyboard focus to the injected block actions without assuming native buttons', () => {
+  jest.useFakeTimers();
+  const canvas = document.createElement('canvas');
+  document.body.append(canvas);
+  const adapters = createWebEditorAdapters(canvas);
+  const surface = { left: 0, top: 0, width: 600, height: 400 };
+  jest.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(surface as DOMRect);
+  const action = document.createElement('span');
+  action.tabIndex = 0;
+  const unregister = jest.fn();
+  const actions: WebDocActions = {
+    register: () => unregister,
+    owns: () => false,
+    position: jest.fn(),
+    navigate: jest.fn(),
+    render: (panel) => panel.replaceChildren(action),
+    focusFirst: () => action.focus(),
+  };
+  let resolvePointer!: () => PointerPlugin;
+  const editor = createDocEditor({
+    viewport: { width: surface.width, height: surface.height },
+    documentState: { document: [DocNodeRegistry.create({
+      type: ParagraphNode.nodeType,
+      attrs: { id: 'custom' },
+      content: [{ type: TextNode.nodeType, attrs: {}, content: [], text: 'Host' }],
+    })] },
+    viewExtensions: [WebDocBlockHandlePlugin],
+    adapters: {
+      ...adapters,
+      createRenderContext: () => new WebCanvasRenderContext(canvas, false, new WebPlatform()),
+      registerEnvironment: (container) => {
+        adapters.registerEnvironment(container);
+        container.registerInstance(DocActionPanelAdapter.symbol, actions);
+        resolvePointer = () => container.resolve<PointerPlugin>(PointerPlugin.symbol);
+      },
+    },
+  });
+  try {
+    const { rect } = editor.queries.run(ReadDocBlockBoundsQuery, undefined)[0];
+    resolvePointer().dispatchInput({ kind: 'move', position: { x: rect.x + 1, y: rect.y + 1 }, buttons: 0 });
+    jest.advanceTimersByTime(32);
+    document.querySelector<HTMLButtonElement>('.sear-doc-block-grip')!.click();
+    expect(document.activeElement).toBe(action);
+  } finally {
+    editor.destroy();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+    canvas.remove();
+  }
+  expect(unregister).toHaveBeenCalledTimes(1);
+  expect(action.isConnected).toBe(false);
 });

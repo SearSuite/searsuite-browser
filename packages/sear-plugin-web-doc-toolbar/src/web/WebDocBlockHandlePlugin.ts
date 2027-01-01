@@ -1,7 +1,8 @@
+import { DocTableNodeType } from '@searsuite/sear-domain-doc';
 import { PointerPlugin } from '@searsuite/sear-render-cursor';
 import { RenderInvalidationPlugin, type RenderInvalidation } from '@searsuite/sear-render-scroll';
 import { PresentationCommandBus } from '@searsuite/sear-assembly-commands';
-import { CloseOverlayCommand, I18nPlugin, OpenOverlayCommand, OverlayPlugin } from '@searsuite/sear-render';
+import { I18nPlugin, OpenOverlayCommand, OverlayPlugin } from '@searsuite/sear-render';
 import { EditorShortcutScope, ShortcutPlugin } from '@searsuite/sear-render-input';
 import { updateTextBlockChoice } from './DocTextBlockChoice';
 import {
@@ -9,15 +10,17 @@ import {
   DocSelectionObservation, ReadDocBlockInteractionQuery, SelectDocSelectionGroupCommand,
   type DocBlockInteraction, type DocBlockAction,
 } from '@searsuite/sear-assembly-doc';
-import { DocSelectionPointType, DocSelectionType, DocSelectionUpdateMode, type DocBlockSelection } from '@searsuite/sear-domain-doc';
 import {
-  DocView, DocVirtualLayoutObservation, FocusDocCommand, ReadDocBlockBoundsQuery, ReadDocBlockDragSourceQuery,
+  DocVirtualLayoutObservation, FocusDocCommand, ReadDocBlockBoundsQuery, ReadDocBlockDragSourceQuery,
   ReadDocCommittedStateQuery, DocBlockGesturePhase, HandleDocBlockGestureCommand, ReadDocBlockGestureQuery, type DocBlockGesturePoint, type DocBlockBounds, type DocViewRuntime, type DocViewRuntimeContext,
 } from '@searsuite/sear-assembly-setup';
 import { PluginKey } from '@searsuite/sear-assembly-plugin';
-import { Injectable } from '@searsuite/sear-foundation-di';
+import { Inject, Injectable } from '@searsuite/sear-foundation-di';
 import { docIcons } from './DocToolbarIcons';
-import { docActionPanelStyles, isDocActionControlOf, navigateDocActionPanel, positionDocActionPanel, registerDocActionControl, renderDocActionPanel } from './DocActionMenuPanel';
+import { docActionPanelStyles } from './DocActionPanelStyles';
+import { createWebDocActions, type WebDocActions } from './createWebDocControls';
+import { DocActionPanelAdapter } from '../DocActionPanelAdapter';
+import { DocBlockHandleAdapter } from '../DocBlockHandleAdapter';
 
 const gripSize = 25;
 const gripGap = 7;
@@ -40,7 +43,8 @@ ${docActionPanelStyles}
 
 /** Optional Web grip for block-owned commands, with a pointer bridge to the optional sorting view. */
 @Injectable()
-export class WebDocBlockHandlePlugin extends DocView {
+export class WebDocBlockHandlePlugin extends DocBlockHandleAdapter {
+  readonly #actionsPanel: WebDocActions;
   /** DI token for the document's block handle and action menu. */
   public static readonly symbol = Symbol.for('WebDocBlockHandlePlugin');
   #runtime!: DocViewRuntime;
@@ -65,7 +69,12 @@ export class WebDocBlockHandlePlugin extends DocView {
   readonly #disposers: (() => void)[] = [];
 
   /** Create the handle plugin before its editor supplies the host surface. */
-  public constructor() { super(new PluginKey('WebDocBlockHandle')); }
+  public constructor(
+    @Inject(DocActionPanelAdapter.symbol, { optional: true }) actions?: WebDocActions,
+  ) {
+    super(new PluginKey('WebDocBlockHandle'));
+    this.#actionsPanel = actions ?? createWebDocActions();
+  }
 
   /** Mounts the grip and its contextual panel for this editor's DOM surface. */
   public start({ container, runtime }: DocViewRuntimeContext): void {
@@ -122,7 +131,7 @@ export class WebDocBlockHandlePlugin extends DocView {
     this.#grip.setAttribute('aria-label', this.#i18n.text('doc.block.actions'));
     this.#panel = root.querySelector<HTMLElement>('[role=menu]')!;
     this.#style = style;
-    this.#disposers.push(registerDocActionControl(root, view));
+    this.#disposers.push(this.#actionsPanel.register(root, view));
 
     const listen = (element: EventTarget, name: string, listener: EventListener, capture = false) => {
       element.addEventListener(name, listener, capture);
@@ -140,7 +149,7 @@ export class WebDocBlockHandlePlugin extends DocView {
     }));
     listen(document, 'pointermove', (event) => {
       if (!this.#pointer || this.#drag || this.#panel?.hidden === false) return;
-      if (event.target instanceof Node && view.contains(event.target) || isDocActionControlOf(event.target, view)) return;
+      if (event.target instanceof Node && view.contains(event.target) || this.#actionsPanel.owns(event.target, view)) return;
       this.#pointer = undefined;
       this.#hide();
     }, true);
@@ -164,13 +173,13 @@ export class WebDocBlockHandlePlugin extends DocView {
         key.preventDefault();
         key.stopPropagation();
         this.#open(true);
-      } else if (this.#panel?.hidden === false) navigateDocActionPanel(this.#panel, key, this.#presentation, this.key.key);
+      } else if (this.#panel?.hidden === false) this.#actionsPanel.navigate(this.#panel, key, this.#presentation, this.key.key);
     });
     listen(document, 'pointerdown', (event) => {
       if (root.contains(event.target as Node)) return;
       this.#cancel();
       this.#close();
-      if (isDocActionControlOf(event.target, view)) return;
+      if (this.#actionsPanel.owns(event.target, view)) return;
       this.#pointer = undefined;
       this.#hide();
     }, true);
@@ -184,7 +193,7 @@ export class WebDocBlockHandlePlugin extends DocView {
   #onLeave = (event: PointerEvent): void => {
     const next = event.relatedTarget;
     if (next instanceof Node && (this.#view?.contains(next) || this.#root?.contains(next))) return;
-    if (this.#view && isDocActionControlOf(next, this.#view)) return;
+    if (this.#view && this.#actionsPanel.owns(next, this.#view)) return;
     if (!this.#drag && this.#panel?.hidden !== false) {
       this.#pointer = undefined;
       this.#hide();
@@ -226,7 +235,11 @@ export class WebDocBlockHandlePlugin extends DocView {
       this.#grip.style.cursor = sortable ? 'grab' : 'pointer';
       this.#grip.title = sortable ? 'Click for block actions, drag to move' : 'Block actions';
     }
-    this.#gripOffsetY = block.firstLineCenterY === undefined ? 0 : block.firstLineCenterY - block.rect.y - gripSize / 2;
+    // The table's entire left gutter belongs to its corner and row headers.
+    const table = !block.path && block.firstLineCenterY === undefined &&
+      this.#runtime.queries.run(ReadDocCommittedStateQuery, undefined).document[block.index]?.type === DocTableNodeType.Table;
+    this.#gripOffsetY = table ? -gripSize
+      : block.firstLineCenterY === undefined ? 0 : block.firstLineCenterY - block.rect.y - gripSize / 2;
     this.#positionGrip(surface, block.rect);
     this.#root.hidden = false;
     if (open) this.#positionPanel();
@@ -242,21 +255,9 @@ export class WebDocBlockHandlePlugin extends DocView {
   #selectTarget(): boolean {
     const source = this.#target;
     if (!source) return false;
-    const current = this.#runtime.queries.run(ReadDocBlockInteractionQuery, source.path ?? source.index);
-    if (!current || current.id !== source.id) return false;
-    if (!current.selected) {
-      const selection: DocBlockSelection = {
-        id: 'block', groupId: 'block', type: DocSelectionType.Block, parentPath: source.path?.slice(0, -1) ?? [],
-        from: source.path?.at(-1) ?? source.index, to: (source.path?.at(-1) ?? source.index) + 1,
-      };
-      this.#runtime.commands.run(SelectDocSelectionGroupCommand, {
-        selections: [selection],
-        anchor: { type: DocSelectionPointType.Boundary, path: selection.parentPath, offset: selection.from },
-        head: { type: DocSelectionPointType.Boundary, path: selection.parentPath, offset: selection.to },
-        mode: DocSelectionUpdateMode.Replace,
-      });
-    }
-    this.#target = this.#runtime.queries.run(ReadDocBlockInteractionQuery, source.path ?? source.index) ?? undefined;
+    const selected = this.selectBlock(this.#runtime, source);
+    if (selected === null) return false;
+    this.#target = selected;
     if (!this.#target?.selected || this.#target.id !== source.id) return false;
     this.#selectedDocument = this.#document();
     return true;
@@ -321,9 +322,8 @@ export class WebDocBlockHandlePlugin extends DocView {
   #open(focus: boolean): void {
     const target = this.#target;
     if (!this.#panel || !this.#grip || !target?.selected) return;
-    const commands = this.#runtime.commands.getRegisteredCommands();
-    const actions = target.actions.filter((action) => commands.some((command) => command.id === action.commandId));
-    renderDocActionPanel(this.#panel, this.#i18n.text('doc.block.actions'), actions, (action) => this.#execute(target, action));
+    const { actions } = this.availableActions(this.#runtime, target.actions);
+    let leadingControl: HTMLElement | undefined;
     const { queries, commands: bus } = this.#runtime;
     if (bus.has(SetDocTextBlockTypeCommand) && queries.has(ReadDocTextBlockTypeQuery)) {
       const state = queries.run(ReadDocTextBlockTypeQuery, undefined);
@@ -344,14 +344,16 @@ export class WebDocBlockHandlePlugin extends DocView {
           this.#hide();
         });
         label.append(select);
-        this.#panel.querySelector('button')?.before(label);
+        leadingControl = label;
       }
     }
+    this.#actionsPanel.render(this.#panel, this.#i18n.text('doc.block.actions'), actions,
+      (action) => this.#execute(target, action), leadingControl);
     this.#presentation.run(OpenOverlayCommand, this.key.key);
     this.#panel.hidden = false;
     this.#grip.setAttribute('aria-expanded', 'true');
     this.#positionPanel();
-    if (focus) this.#panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    if (focus) this.#actionsPanel.focusFirst?.(this.#panel);
   }
   #execute(target: DocBlockInteraction, action: DocBlockAction): void {
     const current = this.#runtime.queries.run(ReadDocBlockInteractionQuery, target.path ?? target.index);
@@ -372,10 +374,10 @@ export class WebDocBlockHandlePlugin extends DocView {
   #positionPanel(): void {
     if (!this.#panel || !this.#grip) return;
     const rect = this.#grip.getBoundingClientRect();
-    positionDocActionPanel(this.#panel, rect, rect.right + gripGap);
+    this.#actionsPanel.position(this.#panel, rect, rect.right + gripGap);
   }
   #close(): void {
-    if (this.#panel?.hidden === false) this.#presentation.run(CloseOverlayCommand, { key: this.key.key });
+    if (this.#panel?.hidden === false) this.closeMenu(this.#presentation);
   }
   #hide(): void {
     this.#root?.removeAttribute('data-drag-level');

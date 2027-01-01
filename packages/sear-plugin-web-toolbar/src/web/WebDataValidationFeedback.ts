@@ -1,8 +1,8 @@
+import { DataValidationFeedbackAdapter, readValidationFeedback } from '../DataValidationFeedbackAdapter';
 import type { WebToolbarHint } from './WebToolbarBindings';
 import { type SheetQueryRegistry } from '@searsuite/sear-assembly-commands';
 import { type SearCoreSheet } from '@searsuite/sear-assembly-core';
 import { type Platform } from '@searsuite/sear-foundation-platform';
-import { ReadDataValidationCellRulesQuery, ReadDataValidationIssueQuery } from '@searsuite/sear-plugin-data-validation';
 import { readSheetFreeze } from '@searsuite/sear-plugin-freeze';
 import { getSheetRangePositionRect } from '@searsuite/sear-render';
 import { readSheetColumnSizes, readSheetRowSizes } from '@searsuite/sear-domain-sheet';
@@ -10,7 +10,7 @@ import { readSheetColumnSizes, readSheetRowSizes } from '@searsuite/sear-domain-
 type Selection = { anchor: [number, number]; focus: [number, number] };
 
 /** Displays the current cell's validation failure next to its selection. */
-export class WebDataValidationFeedback {
+export class WebDataValidationFeedback extends DataValidationFeedbackAdapter {
   readonly #hint: WebToolbarHint;
   readonly #core: SearCoreSheet;
   readonly #queries: SheetQueryRegistry;
@@ -29,6 +29,7 @@ export class WebDataValidationFeedback {
     getSelection: () => Selection | null,
     platform: Platform
   ) {
+    super();
     this.#hint = hint;
     this.#core = core;
     this.#queries = queries;
@@ -50,17 +51,9 @@ export class WebDataValidationFeedback {
       this.#hide();
       return;
     }
-    const issue = this.#queries.has(ReadDataValidationIssueQuery)
-      ? this.#queries.run(ReadDataValidationIssueQuery, selection.anchor)
-      : null;
-    const prompt =
-      !issue && this.#queries.has(ReadDataValidationCellRulesQuery)
-        ? this.#queries
-            .run(ReadDataValidationCellRulesQuery, selection.anchor)
-            .find(({ rule }) => rule.inputMessage?.trim())?.rule.inputMessage
-        : null;
-    const position = (issue || prompt) && this.#position(selection.anchor);
-    if (!position) {
+    const feedback = readValidationFeedback(this.#queries, selection.anchor);
+    const position = feedback && this.#position(selection.anchor);
+    if (!feedback || !position) {
       this.#hide();
       return;
     }
@@ -85,10 +78,10 @@ export class WebDataValidationFeedback {
         this.#root = null;
       });
     }
-    this.#root.classList.toggle('sear-validation-feedback--hint', !issue);
-    this.#root.querySelector('strong')!.textContent = issue ? 'Invalid data' : 'Input message';
+    this.#root.classList.toggle('sear-validation-feedback--hint', !feedback.invalid);
+    this.#root.querySelector('strong')!.textContent = feedback.invalid ? 'Invalid data' : 'Input message';
     this.#root.querySelector<HTMLElement>('.sear-validation-feedback__message')!.textContent =
-      issue?.message ?? prompt ?? '';
+      feedback.text;
     const width = this.#root.offsetWidth;
     const height = this.#root.offsetHeight;
     const left = position.left - width - 10 >= 8 ? position.left - width - 10 : position.right + 10;

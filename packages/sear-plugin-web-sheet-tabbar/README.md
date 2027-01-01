@@ -20,3 +20,5 @@ With grid focus, Alt+Left/Right or Ctrl+PageUp/PageDown switches visible Sheets 
 ## Repository
 
 Repository: [searsuite-browser/packages/sear-plugin-web-sheet-tabbar](https://github.com/SearSuite/searsuite-browser/tree/main/packages/sear-plugin-web-sheet-tabbar).
+
+For a workbook that installs the bar's shortcut plugin on every Sheet, use `createWebBottomBar('active-sheet')`. Feedback, new sheet IDs and delayed status updates use the mounted Sheet's injected platform. An outstanding timer is cancelled on the platform that scheduled it. Standalone controls can still receive a platform instance directly.

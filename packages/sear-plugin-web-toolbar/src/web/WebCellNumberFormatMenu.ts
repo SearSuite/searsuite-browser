@@ -1,3 +1,4 @@
+import { CellNumberFormatMenuAdapter } from '../CellNumberFormatMenuAdapter';
 import { CellFormats, type CellFormat } from '@searsuite/sear-domain-cell-types';
 import { classifyExcelCode } from '../classifyExcelCode';
 
@@ -65,7 +66,10 @@ const FORMATS_BY_LABEL: Readonly<Record<string, CellFormat | null>> = {
 };
 
 /** Resolves number-format menu choices and their compact toolbar category labels. */
-export class WebCellNumberFormatMenu {
+export class WebCellNumberFormatMenu extends CellNumberFormatMenuAdapter {
+  public resolve(label: string) { return WebCellNumberFormatMenu.resolve(label); }
+  public describe(format: CellFormat | null) { return WebCellNumberFormatMenu.describe(format); }
+
   public static resolve(label: string): CellFormat | null | undefined {
     return FORMATS_BY_LABEL[label];
   }

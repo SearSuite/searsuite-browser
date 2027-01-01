@@ -1,3 +1,4 @@
+import { createRenderEventSubscriptions } from "../../sear-render-context/RenderEventSubscriptions";
 import {
   imageHref,
   imageWidth,
@@ -59,10 +60,7 @@ export class WebSvgRenderContext extends RenderContext {
     () => void,
     (() => void) | { disconnect(): void }
   >();
-  readonly #eventDisposers = new Map<
-    (event: EventWithOffset) => void,
-    () => void
-  >();
+  readonly #events = createRenderEventSubscriptions();
   #pathCommands: string[] = [];
   #state: SvgContextState = this.#defaultState();
   #paintRoot!: SVGGElement;
@@ -87,6 +85,10 @@ export class WebSvgRenderContext extends RenderContext {
     this.#definitions = this.#createElement("defs");
     this.#root.replaceChildren(this.#definitions);
     this.#rasterCanvas = this.#root.ownerDocument.createElement("canvas");
+    // Detached canvases do not inherit the SVG's language, which affects fallback glyph widths.
+    const language = this.#root.closest("[lang]")?.getAttribute("lang") ??
+      this.#root.ownerDocument.documentElement.lang;
+    if (language) this.#rasterCanvas.lang = language;
     const rasterContext = this.#rasterCanvas.getContext("2d", {
       willReadFrequently: true,
     });
@@ -233,18 +235,8 @@ export class WebSvgRenderContext extends RenderContext {
     type: string,
     callBack: (event: EventWithOffset) => void
   ): () => void {
-    if (this.#platform) {
-      const dispose = this.#platform.addEventListener(
-        this.#root,
-        type,
-        (event) => callBack(event as EventWithOffset)
-      );
-      this.#eventDisposers.set(callBack, dispose);
-      return () => {
-        dispose();
-        this.#eventDisposers.delete(callBack);
-      };
-    }
+    if (this.#platform)
+      return this.#events.add(this.#platform, this.#root, type, callBack);
     return (): void => {};
   }
 
@@ -259,7 +251,7 @@ export class WebSvgRenderContext extends RenderContext {
   public override removeClickEventListener(
     callBack: (event: EventWithOffset) => void
   ): void {
-    this.#eventDisposers.get(callBack)?.();
+    this.#events.remove(PlatformEventName.Click, callBack);
   }
 
   /** @inheritdoc */
@@ -273,7 +265,7 @@ export class WebSvgRenderContext extends RenderContext {
   public override removeMouseDownEventListener(
     callBack: (event: EventWithOffset) => void
   ): void {
-    this.#eventDisposers.get(callBack)?.();
+    this.#events.remove(PlatformEventName.MouseDown, callBack);
   }
 
   /** @inheritdoc */
@@ -287,7 +279,7 @@ export class WebSvgRenderContext extends RenderContext {
   public override removeMouseMoveEventListener(
     callBack: (event: EventWithOffset) => void
   ): void {
-    this.#eventDisposers.get(callBack)?.();
+    this.#events.remove(PlatformEventName.MouseMove, callBack);
   }
 
   /** @inheritdoc */
@@ -301,7 +293,7 @@ export class WebSvgRenderContext extends RenderContext {
   public override removeMouseUpEventListener(
     callBack: (event: EventWithOffset) => void
   ): void {
-    this.#eventDisposers.get(callBack)?.();
+    this.#events.remove(PlatformEventName.MouseUp, callBack);
   }
 
   /** @inheritdoc */
